@@ -1,0 +1,30 @@
+{
+  "name": "Kas Pintar RT 004 / RW 08",
+  "short_name": "Kas RT 004",
+  "description": "Aplikasi PWA pelacak keuangan, arus kas operasional, kas kecil (BPKK), data warga, dan audit tiket penghapusan RT 004 / RW 08 Kelurahan Jati, Pulogadung, Jakarta Timur.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#C8ECE6",
+  "theme_color": "#134B70",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo-rt004.webp",
+      "sizes": "400x400",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

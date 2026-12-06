@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-navy: #134B70;
+  --brand-blue: #3B6790;
+  --brand-mint: #86D3B6;
+  --brand-bg: #EEF8F6;
+  --brand-surface: #FFFFFF;
+}
+
+.dark {
+  --brand-bg: #000000;
+  --brand-surface: #0A0D10;
+}
+
+body {
+  background-color: var(--brand-bg);
+  color: #131F24;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dark body {
+  background-color: #000000;
+  color: #F1F5F9;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
