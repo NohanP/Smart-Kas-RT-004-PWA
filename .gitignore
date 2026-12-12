@@ -8,3 +8,5 @@ coverage/
 !.env.local.example
 *.tsbuildinfo
 .neon
+
+.vercel

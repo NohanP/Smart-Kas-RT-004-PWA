@@ -461,26 +461,6 @@ export function TransactionsView() {
                     </span>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {photoSrc && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPhotoPreview({
-                              url: photoSrc,
-                              fallbackUrl: photo.fallbackUrl,
-                              externalUrl: photo.externalUrl,
-                              title: tx.title,
-                              desc: tx.proofPhotoDescription,
-                            })
-                          }
-                          title="Lihat Foto Bukti Transaksi"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-sky-200 dark:border-sky-800/70 bg-sky-50/70 dark:bg-sky-950/30 text-[#134B70] dark:text-sky-300 hover:bg-sky-100 cursor-pointer"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5" />
-                          <span>Foto</span>
-                        </button>
-                      )}
-
                       <button
                         type="button"
                         onClick={() => setReceiptTx(tx)}

@@ -93,7 +93,7 @@ export function AppShell() {
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#EEF8F6] dark:bg-black text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col bg-white dark:bg-[#0A0D10] border-r border-slate-200 dark:border-slate-800 p-4 no-print">
+      <aside className="hidden md:flex md:w-64 md:flex-col md:sticky md:top-0 md:h-screen md:overflow-y-auto bg-white dark:bg-[#0A0D10] border-r border-slate-200 dark:border-slate-800 p-4 no-print">
         <div className="px-2 py-3 mb-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
           <img
             src="/logo-rt004.webp"
@@ -110,7 +110,7 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1">
+        <nav className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -136,39 +136,42 @@ export function AppShell() {
               </button>
             );
           })}
-        </nav>
 
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-          <div className="px-2">
-            <p className="text-xs font-semibold truncate">{activeProfile?.name}</p>
-            <p className="text-[11px] text-slate-500">{roleMeta?.title}</p>
+          <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              onClick={logout}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              Keluar / Ganti Peran
+            </button>
           </div>
-          <button
-            onClick={logout}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Keluar / Ganti Peran
-          </button>
-        </div>
+        </nav>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
         <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#0A0D10]/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 no-print">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/logo-rt004.webp"
               alt="Logo RT 004"
               className="md:hidden w-9 h-9 rounded-xl object-contain bg-[#C8ECE6] p-0.5 border border-[#90D9CE] shrink-0"
             />
-            <span className="md:hidden font-bold text-sm text-[#134B70] dark:text-[#86D3B6]">
+            <span className="md:hidden font-bold text-sm text-[#134B70] dark:text-[#86D3B6] shrink-0">
               Kas RT 004
             </span>
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E8F4F8] text-[#134B70] dark:bg-[#13384D] dark:text-[#86D3B6]">
-              {roleMeta?.title}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              {activeProfile?.name && (
+                <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {activeProfile.name}
+                </span>
+              )}
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E8F4F8] text-[#134B70] dark:bg-[#13384D] dark:text-[#86D3B6] shrink-0">
+                {roleMeta?.title}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
