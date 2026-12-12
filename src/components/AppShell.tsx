@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { formatPeriodLabel } from "@/lib/format";
-import { ROLE_META, UserRole } from "@/types/models";
+import { ROLE_META, UserProfile, UserRole } from "@/types/models";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
 import { DashboardView } from "./views/DashboardView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -54,6 +54,8 @@ export function AppShell() {
     toggleTheme,
     logout,
     tickets,
+    profiles,
+    updateUserProfile,
     syncError,
     updatePin,
   } = useApp();
@@ -65,6 +67,8 @@ export function AppShell() {
     BENDAHARA_RT: "",
     SEKRETARIS_RT: "",
   });
+  const [profileDrafts, setProfileDrafts] =
+    useState<UserProfile[]>(profiles);
 
   const roleMeta = activeRole ? ROLE_META[activeRole] : null;
   const pendingCount = tickets.filter((t) => t.status === "PENDING").length;
@@ -223,6 +227,7 @@ export function AppShell() {
                   BENDAHARA_RT: "",
                   SEKRETARIS_RT: "",
                 });
+                setProfileDrafts(profiles);
                 setShowSettings(true);
               }}
               title="Pengaturan"
@@ -342,8 +347,89 @@ export function AppShell() {
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Hanya Ketua RT yang memiliki hak akses untuk mengubah PIN seluruh pengurus.
+                Hanya Ketua RT yang memiliki hak akses untuk mengubah PIN dan profil identitas seluruh pengurus.
               </p>
+            )}
+
+            {roleMeta?.canEditUserProfiles && (
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <p className="text-xs font-semibold text-slate-500 uppercase">
+                  Edit Profil Pengurus RT (Identitas & Tanda Tangan)
+                </p>
+                {profileDrafts.map((prof) => (
+                  <div
+                    key={prof.role}
+                    className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2"
+                  >
+                    <p className="text-xs font-bold text-[#134B70] dark:text-[#86D3B6]">
+                      {ROLE_META[prof.role].title}
+                    </p>
+                    <input
+                      type="text"
+                      value={prof.name}
+                      onChange={(e) =>
+                        setProfileDrafts((prev) =>
+                          prev.map((item) =>
+                            item.role === prof.role
+                              ? { ...item, name: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                      placeholder="Nama Lengkap Pejabat"
+                      className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={prof.phone}
+                        onChange={(e) =>
+                          setProfileDrafts((prev) =>
+                            prev.map((item) =>
+                              item.role === prof.role
+                                ? { ...item, phone: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        placeholder="No. HP / WhatsApp"
+                        className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                      <input
+                        type="email"
+                        value={prof.email}
+                        onChange={(e) =>
+                          setProfileDrafts((prev) =>
+                            prev.map((item) =>
+                              item.role === prof.role
+                                ? { ...item, email: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        placeholder="Email"
+                        className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!prof.name.trim()) return;
+                        updateUserProfile({
+                          ...prof,
+                          name: prof.name.trim(),
+                        });
+                        alert(
+                          `Profil ${ROLE_META[prof.role].title} berhasil diperbarui.`
+                        );
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-[#266E54] hover:bg-[#1e5843] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Simpan Profil {ROLE_META[prof.role].title}
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
 
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">

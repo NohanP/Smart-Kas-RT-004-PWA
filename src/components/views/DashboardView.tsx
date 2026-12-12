@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,10 +9,19 @@ import {
   Users,
   Ticket,
   AlertTriangle,
+  ClipboardCheck,
+  Receipt,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { formatDateId, formatPeriodLabel, formatRupiah } from "@/lib/format";
-import { CATEGORY_META, ROLE_META } from "@/types/models";
+import {
+  formatDateId,
+  formatPeriodLabel,
+  formatRupiah,
+  getEffectiveRecordingMonth,
+  getMonthName,
+} from "@/lib/format";
+import { CATEGORY_META, ROLE_META, Transaction } from "@/types/models";
+import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
 
 interface Props {
   onNavigate: (tab: string) => void;
@@ -29,8 +38,14 @@ export function DashboardView({ onNavigate }: Props) {
     periodMode,
   } = useApp();
 
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+
   const roleMeta = activeRole ? ROLE_META[activeRole] : null;
-  const periodLabel = formatPeriodLabel(selectedMonth, selectedYear, periodMode);
+  const periodLabel = formatPeriodLabel(
+    selectedMonth,
+    selectedYear,
+    periodMode
+  );
 
   const periodOperational = transactions.filter(
     (t) =>
@@ -61,7 +76,35 @@ export function DashboardView({ onNavigate }: Props) {
     .reduce((sum, t) => sum + t.amount, 0);
   const pettyBalance = pettyIn - pettyOut;
 
-  const activeCitizens = citizens.filter((c) => c.isActive).length;
+  // Dues participation compliance (matching Android DashboardScreen)
+  const activeCitizenList = citizens.filter((c) => c.isActive);
+  const checkMonth = getEffectiveRecordingMonth(
+    selectedMonth,
+    selectedYear,
+    periodMode
+  );
+  const checkMonthName = getMonthName(checkMonth);
+  const paidCitizenIds = new Set(
+    transactions
+      .filter(
+        (t) =>
+          !t.isPettyCash &&
+          t.type === "PEMASUKAN" &&
+          t.citizenId != null &&
+          t.month === checkMonth &&
+          t.year === selectedYear
+      )
+      .map((t) => t.citizenId)
+  );
+  const paidCount = activeCitizenList.filter((c) =>
+    paidCitizenIds.has(c.id)
+  ).length;
+  const totalActiveCitizens = activeCitizenList.length;
+  const complianceRate =
+    totalActiveCitizens > 0
+      ? Math.round((paidCount / totalActiveCitizens) * 100)
+      : 0;
+
   const pendingTickets = tickets.filter((t) => t.status === "PENDING").length;
 
   const recentTx = [...periodOperational, ...periodPetty]
@@ -71,7 +114,7 @@ export function DashboardView({ onNavigate }: Props) {
   return (
     <div className="space-y-5">
       {/* Main Balance Card */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#266E54] to-[#134B70] p-6 text-white shadow-lg">
+      <div className="rounded-3xl bg-gradient-to-br from-[#134B70] to-[#3B6790] p-6 text-white shadow-lg">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-sky-100 font-medium">
@@ -92,15 +135,71 @@ export function DashboardView({ onNavigate }: Props) {
               <ArrowDownLeft className="w-4 h-4" />
               <span>Pemasukan</span>
             </div>
-            <p className="text-base font-bold mt-1">{formatRupiah(totalIncome)}</p>
+            <p className="text-base font-bold mt-1">
+              {formatRupiah(totalIncome)}
+            </p>
           </div>
           <div className="bg-white/10 rounded-2xl p-3">
             <div className="flex items-center gap-1.5 text-xs text-rose-200">
               <ArrowUpRight className="w-4 h-4" />
               <span>Pengeluaran</span>
             </div>
-            <p className="text-base font-bold mt-1">{formatRupiah(totalExpense)}</p>
+            <p className="text-base font-bold mt-1">
+              {formatRupiah(totalExpense)}
+            </p>
           </div>
+        </div>
+      </div>
+
+      {/* Dues Participation Card (Matching Android DashboardScreen) */}
+      <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#C8ECE6] dark:bg-[#13384D] flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-5 h-5 text-[#134B70] dark:text-[#86D3B6]" />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                Partisipasi Iuran {checkMonthName} {selectedYear}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {paidCount} dari {totalActiveCitizens} Warga & Usaha Aktif Sudah
+                Bayar
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-2xl font-extrabold tabular-nums ${
+              complianceRate >= 80
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-amber-500"
+            }`}
+          >
+            {complianceRate}%
+          </span>
+        </div>
+
+        <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${
+              complianceRate >= 80 ? "bg-emerald-500" : "bg-amber-500"
+            }`}
+            style={{ width: `${Math.min(100, complianceRate)}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-slate-500 dark:text-slate-400 font-medium">
+            Belum Bayar: {Math.max(0, totalActiveCitizens - paidCount)}{" "}
+            Warga/Pelaku Usaha
+          </span>
+          <button
+            type="button"
+            onClick={() => onNavigate("citizens")}
+            className="font-bold text-[#134B70] dark:text-[#86D3B6] hover:underline cursor-pointer"
+          >
+            Buka Daftar →
+          </button>
         </div>
       </div>
 
@@ -153,7 +252,7 @@ export function DashboardView({ onNavigate }: Props) {
             <Users className="w-4 h-4 text-[#134B70] dark:text-[#86D3B6]" />
           </div>
           <p className="text-lg font-bold text-slate-900 dark:text-white mt-1.5">
-            {activeCitizens} KK / Unit
+            {totalActiveCitizens} KK / Unit
           </p>
           <p className="text-[11px] text-slate-400 mt-0.5">
             Total terdaftar: {citizens.length}
@@ -177,7 +276,7 @@ export function DashboardView({ onNavigate }: Props) {
         </button>
       </div>
 
-      {/* Recent Transactions */}
+      {/* Recent Transactions (Clickable to view Kwitansi / Voucher BPKK) */}
       <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 p-5">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold text-slate-900 dark:text-white">
@@ -187,7 +286,7 @@ export function DashboardView({ onNavigate }: Props) {
             onClick={() => onNavigate("transactions")}
             className="text-xs font-semibold text-[#134B70] dark:text-[#86D3B6] hover:underline cursor-pointer"
           >
-            Lihat Semua
+            Lihat Semua →
           </button>
         </div>
 
@@ -202,7 +301,8 @@ export function DashboardView({ onNavigate }: Props) {
               return (
                 <div
                   key={tx.id}
-                  className="py-3 flex items-center justify-between gap-3"
+                  onClick={() => setSelectedTx(tx)}
+                  className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-900/50 -mx-2 px-2 rounded-xl transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
@@ -224,26 +324,36 @@ export function DashboardView({ onNavigate }: Props) {
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {CATEGORY_META[tx.category]?.title ?? tx.category}
-                        {tx.isPettyCash ? " • Kas Kecil" : ""} • {formatDateId(tx.dateMillis)}
+                        {tx.isPettyCash ? " • Kas Kecil" : ""} •{" "}
+                        {formatDateId(tx.dateMillis)}
                       </p>
                     </div>
                   </div>
-                  <span
-                    className={`text-sm font-bold whitespace-nowrap ${
-                      isIn
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
-                  >
-                    {isIn ? "+" : "-"}
-                    {formatRupiah(tx.amount)}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-sm font-bold whitespace-nowrap ${
+                        isIn
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {isIn ? "+" : "-"}
+                      {formatRupiah(tx.amount)}
+                    </span>
+                    <Receipt className="w-3.5 h-3.5 text-slate-400" />
+                  </div>
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Kwitansi / Voucher Preview */}
+      <ReceiptVoucherModal
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+      />
     </div>
   );
 }

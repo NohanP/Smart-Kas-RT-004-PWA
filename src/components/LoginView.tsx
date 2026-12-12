@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { ShieldCheck, Landmark, ClipboardList, Lock, AlertCircle } from "lucide-react";
+import {
+  ShieldCheck,
+  Landmark,
+  ClipboardList,
+  Lock,
+  AlertCircle,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { ROLE_META, UserRole } from "@/types/models";
 import { useApp } from "@/lib/store";
 
@@ -17,6 +25,7 @@ export function LoginView() {
   const { login, profiles } = useApp();
   const [selectedRole, setSelectedRole] = useState<UserRole>("KETUA_RT");
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -118,7 +127,7 @@ export function LoginView() {
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="password"
+                type={showPin ? "text" : "password"}
                 inputMode="numeric"
                 maxLength={4}
                 value={pin}
@@ -128,8 +137,20 @@ export function LoginView() {
                   setError("");
                 }}
                 placeholder="Masukkan PIN pengurus"
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white tracking-[0.5em] font-bold text-center focus:outline-none focus:ring-2 focus:ring-[#134B70] dark:focus:ring-[#86D3B6]"
+                className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white tracking-[0.5em] font-bold text-center focus:outline-none focus:ring-2 focus:ring-[#134B70] dark:focus:ring-[#86D3B6]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                title={showPin ? "Sembunyikan PIN" : "Tampilkan PIN"}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                {showPin ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
             </div>
             {error && (
               <div className="mt-2 flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400">

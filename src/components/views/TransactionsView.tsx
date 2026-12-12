@@ -7,12 +7,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Receipt,
+  Pencil,
   Trash2,
   Ticket,
   Image as ImageIcon,
   X,
-  Printer,
   Wallet,
+  MapPin,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import {
@@ -31,6 +32,20 @@ import {
   getDefaultDateForPeriod,
   getEffectiveRecordingMonth,
 } from "@/lib/format";
+import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
+import { DeletionTicketModal } from "../DeletionTicketModal";
+import { PhotoViewerModal } from "../PhotoViewerModal";
+
+const QUICK_AMOUNTS = [
+  20000, 50000, 75000, 100000, 250000, 500000, 1000000, 1500000,
+];
+
+const PHOTO_DESCRIPTIONS = [
+  "Foto Nota / Kuitansi Pembelian",
+  "Foto Fisik Barang yang Dibeli",
+  "Bukti Struk Toko / Material",
+  "Dokumentasi Kegiatan / Pekerjaan",
+];
 
 export function TransactionsView() {
   const {
@@ -42,6 +57,7 @@ export function TransactionsView() {
     selectedYear,
     periodMode,
     addTransaction,
+    updateTransaction,
     deleteTransactionDirect,
     submitDeletionTicket,
   } = useApp();
@@ -49,22 +65,39 @@ export function TransactionsView() {
   const roleMeta = activeRole ? ROLE_META[activeRole] : null;
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<"ALL" | TransactionType>("ALL");
-  const [showAdd, setShowAdd] = useState(false);
+
+  // Modals state
+  const [showForm, setShowForm] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
   const [ticketTarget, setTicketTarget] = useState<Transaction | null>(null);
-  const [ticketReason, setTicketReason] = useState("");
+  const [photoPreview, setPhotoPreview] = useState<{
+    url: string;
+    title: string;
+    desc?: string | null;
+  } | null>(null);
 
-  // Form state
+  // Form fields
   const [type, setType] = useState<TransactionType>("PEMASUKAN");
   const [category, setCategory] = useState<TransactionCategory>("IURAN_WARGA");
   const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
+  const [address, setAddress] = useState("");
+  const [amount, setAmount] = useState("50000");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("TUNAI");
   const [citizenId, setCitizenId] = useState<string>("");
   const [notes, setNotes] = useState("");
-  const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(null);
+  const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(
+    null
+  );
+  const [proofPhotoDescription, setProofPhotoDescription] = useState<string>(
+    PHOTO_DESCRIPTIONS[0]
+  );
 
-  const periodLabel = formatPeriodLabel(selectedMonth, selectedYear, periodMode);
+  const periodLabel = formatPeriodLabel(
+    selectedMonth,
+    selectedYear,
+    periodMode
+  );
 
   const periodOperational = transactions.filter(
     (t) =>
@@ -81,19 +114,55 @@ export function TransactionsView() {
   const totalOut = expenseTxList.reduce((sum, t) => sum + t.amount, 0);
   const balance = totalIn - totalOut;
 
+  const q = search.trim().toLowerCase();
   const filtered = periodOperational
     .filter(
       (t) =>
         (filterType === "ALL" || t.type === filterType) &&
-        (t.title.toLowerCase().includes(search.toLowerCase()) ||
-          (t.citizenName ?? "").toLowerCase().includes(search.toLowerCase()) ||
-          t.receiptNumber.toLowerCase().includes(search.toLowerCase()))
+        (!q ||
+          t.title.toLowerCase().includes(q) ||
+          (t.citizenName ?? "").toLowerCase().includes(q) ||
+          (t.address ?? "").toLowerCase().includes(q) ||
+          (CATEGORY_META[t.category]?.title ?? "").toLowerCase().includes(q) ||
+          t.receiptNumber.toLowerCase().includes(q))
     )
     .sort((a, b) => b.dateMillis - a.dateMillis);
 
   const categoriesForType = (
     Object.keys(CATEGORY_META) as TransactionCategory[]
   ).filter((k) => CATEGORY_META[k].type === type);
+
+  const openAddModal = () => {
+    setEditingTx(null);
+    setType("PEMASUKAN");
+    setCategory("IURAN_WARGA");
+    setTitle("");
+    setAddress("");
+    setAmount("50000");
+    setPaymentMethod("TUNAI");
+    setCitizenId("");
+    setNotes("");
+    setProofPhotoDataUrl(null);
+    setProofPhotoDescription(PHOTO_DESCRIPTIONS[0]);
+    setShowForm(true);
+  };
+
+  const openEditModal = (tx: Transaction) => {
+    setEditingTx(tx);
+    setType(tx.type);
+    setCategory(tx.category);
+    setTitle(tx.title);
+    setAddress(tx.address ?? "");
+    setAmount(String(tx.amount));
+    setPaymentMethod(tx.paymentMethod);
+    setCitizenId(tx.citizenId ? String(tx.citizenId) : "");
+    setNotes(tx.notes ?? "");
+    setProofPhotoDataUrl(tx.proofPhotoDataUrl ?? null);
+    setProofPhotoDescription(
+      tx.proofPhotoDescription || PHOTO_DESCRIPTIONS[0]
+    );
+    setShowForm(true);
+  };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -103,42 +172,64 @@ export function TransactionsView() {
     reader.readAsDataURL(file);
   };
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const numAmount = Number(amount.replace(/\D/g, ""));
-    if (!title.trim() || !numAmount) return;
+    if (!numAmount) return;
 
-    const selectedCitizen = citizens.find((c) => String(c.id) === citizenId);
-    const recMonth = getEffectiveRecordingMonth(
-      selectedMonth,
-      selectedYear,
-      periodMode
-    );
-    addTransaction({
-      title: title.trim(),
-      amount: numAmount,
-      type,
-      category,
-      citizenId: selectedCitizen?.id ?? null,
-      citizenName: selectedCitizen?.name ?? null,
-      address: selectedCitizen?.houseNumber ?? null,
-      month: recMonth,
-      year: selectedYear,
-      dateMillis: getDefaultDateForPeriod(recMonth, selectedYear),
-      recordedBy: activeProfile?.name ?? "Bendahara RT",
-      paymentMethod,
-      isApprovedByKetua: true,
-      notes: notes.trim(),
-      proofPhotoDataUrl,
-      isPettyCash: false,
-    });
+    const selectedCitizen =
+      type === "PEMASUKAN"
+        ? citizens.find((c) => String(c.id) === citizenId)
+        : undefined;
+    const effectiveTitle =
+      title.trim() || CATEGORY_META[category]?.title || "Transaksi Kas";
+    const effectiveAddress =
+      address.trim() || selectedCitizen?.houseNumber || null;
 
-    setTitle("");
-    setAmount("");
-    setNotes("");
-    setCitizenId("");
-    setProofPhotoDataUrl(null);
-    setShowAdd(false);
+    if (editingTx) {
+      updateTransaction({
+        ...editingTx,
+        title: effectiveTitle,
+        amount: numAmount,
+        type,
+        category,
+        citizenId: selectedCitizen?.id ?? null,
+        citizenName: selectedCitizen?.name ?? null,
+        address: effectiveAddress,
+        paymentMethod,
+        notes: notes.trim(),
+        proofPhotoDataUrl,
+        proofPhotoDescription: proofPhotoDataUrl ? proofPhotoDescription : null,
+      });
+    } else {
+      const recMonth = getEffectiveRecordingMonth(
+        selectedMonth,
+        selectedYear,
+        periodMode
+      );
+      addTransaction({
+        title: effectiveTitle,
+        amount: numAmount,
+        type,
+        category,
+        citizenId: selectedCitizen?.id ?? null,
+        citizenName: selectedCitizen?.name ?? null,
+        address: effectiveAddress,
+        month: recMonth,
+        year: selectedYear,
+        dateMillis: getDefaultDateForPeriod(recMonth, selectedYear),
+        recordedBy: activeProfile?.name ?? "Bendahara RT",
+        paymentMethod,
+        isApprovedByKetua: true,
+        notes: notes.trim(),
+        proofPhotoDataUrl,
+        proofPhotoDescription: proofPhotoDataUrl ? proofPhotoDescription : null,
+        isPettyCash: false,
+      });
+    }
+
+    setShowForm(false);
+    setEditingTx(null);
   };
 
   const handleDeleteClick = (tx: Transaction) => {
@@ -148,25 +239,7 @@ export function TransactionsView() {
       }
     } else if (roleMeta?.canSubmitDeletionTicket) {
       setTicketTarget(tx);
-      setTicketReason("");
     }
-  };
-
-  const handleSubmitTicket = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketTarget || !ticketReason.trim()) return;
-    submitDeletionTicket({
-      targetType: "TRANSACTION",
-      targetId: ticketTarget.id,
-      targetSyncId: ticketTarget.syncId,
-      targetTitle: ticketTarget.title,
-      targetAmount: ticketTarget.amount,
-      targetDateMillis: ticketTarget.dateMillis,
-      reason: ticketReason.trim(),
-    });
-    setTicketTarget(null);
-    setTicketReason("");
-    alert("Tiket penghapusan berhasil dikirim ke Ketua RT.");
   };
 
   return (
@@ -198,10 +271,10 @@ export function TransactionsView() {
         </div>
       </div>
 
-      {/* Action Button (matching Kas Kecil layout) */}
+      {/* Action Button */}
       {roleMeta?.canRecordTransaction && (
         <button
-          onClick={() => setShowAdd(true)}
+          onClick={openAddModal}
           className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-sm font-semibold shadow-sm cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -217,133 +290,245 @@ export function TransactionsView() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari judul, warga, atau nomor kuitansi..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0A0D10] text-sm focus:outline-none focus:ring-2 focus:ring-[#134B70] dark:focus:ring-[#86D3B6]"
+            placeholder="Cari perihal, warga, alamat, atau no kwitansi..."
+            className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0A0D10] text-sm focus:outline-none focus:ring-2 focus:ring-[#134B70] dark:focus:ring-[#86D3B6]"
           />
-        </div>
-        <div className="flex gap-1.5">
-          {(["ALL", "PEMASUKAN", "PENGELUARAN"] as const).map((f) => (
+          {search && (
             <button
-              key={f}
-              onClick={() => setFilterType(f)}
+              type="button"
+              onClick={() => setSearch("")}
+              title="Hapus pencarian"
+              className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <div className="flex gap-1.5 flex-wrap">
+          {(
+            [
+              {
+                id: "ALL",
+                label: `Semua (${periodOperational.length})`,
+              },
+              {
+                id: "PEMASUKAN",
+                label: `Masuk (${incomeTxList.length})`,
+              },
+              {
+                id: "PENGELUARAN",
+                label: `Keluar (${expenseTxList.length})`,
+              },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFilterType(f.id)}
               className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                filterType === f
+                filterType === f.id
                   ? "bg-[#134B70] text-white border-[#134B70] dark:bg-[#86D3B6] dark:text-[#003827] dark:border-[#86D3B6]"
                   : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
               }`}
             >
-              {f === "ALL" ? "Semua" : f === "PEMASUKAN" ? "Masuk" : "Keluar"}
+              {f.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* List */}
+      {/* Section Header: Daftar Mutasi */}
+      <div className="flex items-center justify-between pt-1">
+        <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+          Daftar Mutasi Kas Operasional
+        </h3>
+        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+          {filtered.length} Mutasi
+        </span>
+      </div>
+
+      {/* Mutation List */}
       <div className="space-y-2.5">
         {filtered.length === 0 ? (
           <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
-            Tidak ada transaksi ditemukan pada periode ini.
+            Tidak ada mutasi kas ditemukan pada periode ini.
           </div>
         ) : (
           filtered.map((tx) => {
             const isIn = tx.type === "PEMASUKAN";
+            const photoSrc = tx.proofPhotoDataUrl || tx.proofPhotoCloudUrl;
+
             return (
               <div
                 key={tx.id}
-                className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                onClick={() => setReceiptTx(tx)}
+                className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 hover:border-[#134B70]/50 dark:hover:border-[#86D3B6]/50 transition-colors overflow-hidden cursor-pointer"
               >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div
-                    className={`p-2.5 rounded-xl shrink-0 ${
-                      isIn
-                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
-                        : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400"
-                    }`}
-                  >
-                    {isIn ? (
-                      <ArrowDownLeft className="w-5 h-5" />
-                    ) : (
-                      <ArrowUpRight className="w-5 h-5" />
-                    )}
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className={`p-2.5 rounded-xl shrink-0 ${
+                        isIn
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
+                          : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400"
+                      }`}
+                    >
+                      {isIn ? (
+                        <ArrowDownLeft className="w-5 h-5" />
+                      ) : (
+                        <ArrowUpRight className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-bold text-sm text-slate-900 dark:text-white">
+                        {tx.title}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300">
+                          {CATEGORY_META[tx.category]?.title}
+                        </span>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#E8F4F8] text-[#134B70] dark:bg-[#13384D] dark:text-[#86D3B6]">
+                          {PAYMENT_METHOD_LABEL[tx.paymentMethod]}
+                        </span>
+                        {tx.receiptNumber && (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400">
+                            {tx.receiptNumber}
+                          </span>
+                        )}
+                      </div>
+                      {tx.address && (
+                        <p className="text-xs font-medium text-[#134B70] dark:text-[#86D3B6] flex items-center gap-1">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{tx.address}</span>
+                        </p>
+                      )}
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {formatDateId(tx.dateMillis)} • {tx.recordedBy}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm text-slate-900 dark:text-white">
-                      {tx.title}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {CATEGORY_META[tx.category]?.title} •{" "}
-                      {PAYMENT_METHOD_LABEL[tx.paymentMethod]} •{" "}
-                      {formatDateId(tx.dateMillis)}
-                    </p>
-                    {tx.receiptNumber && (
-                      <span className="inline-block mt-1 text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400">
-                        {tx.receiptNumber}
-                      </span>
-                    )}
+
+                  {/* Nominal & Explicit Actions: Lihat, Edit, Hapus / Tiket */}
+                  <div
+                    className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span
+                      className={`text-base font-extrabold tabular-nums ${
+                        isIn
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {isIn ? "+ " : "- "}
+                      {formatRupiah(tx.amount)}
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReceiptTx(tx)}
+                        title="Lihat Kwitansi"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-[#134B70] dark:text-[#86D3B6]" />
+                        <span>Lihat</span>
+                      </button>
+
+                      {roleMeta?.canRecordTransaction && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(tx)}
+                          title="Edit Transaksi"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-200 dark:border-emerald-800/70 text-[#266E54] dark:text-[#86D3B6] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+
+                      {roleMeta?.canDirectlyDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClick(tx)}
+                          title="Hapus Transaksi (Hak Ketua RT)"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-900/70 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Hapus</span>
+                        </button>
+                      )}
+
+                      {!roleMeta?.canDirectlyDelete &&
+                        roleMeta?.canSubmitDeletionTicket && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(tx)}
+                            title="Ajukan Tiket Hapus ke Ketua RT"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                          >
+                            <Ticket className="w-3.5 h-3.5" />
+                            <span>Tiket Hapus</span>
+                          </button>
+                        )}
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
-                  <span
-                    className={`text-base font-bold ${
-                      isIn
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
+                {/* Attached Photo Proof Strip (Matching Android TransactionCard) */}
+                {photoSrc && (
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPhotoPreview({
+                        url: photoSrc,
+                        title: tx.title,
+                        desc: tx.proofPhotoDescription,
+                      });
+                    }}
+                    className="px-4 py-2 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-900"
                   >
-                    {isIn ? "+" : "-"}
-                    {formatRupiah(tx.amount)}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setReceiptTx(tx)}
-                      title="Lihat / Cetak Kuitansi"
-                      className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      <Receipt className="w-4 h-4" />
-                    </button>
-                    {(roleMeta?.canDirectlyDelete ||
-                      roleMeta?.canSubmitDeletionTicket) && (
-                      <button
-                        onClick={() => handleDeleteClick(tx)}
-                        title={
-                          roleMeta.canDirectlyDelete
-                            ? "Hapus Transaksi"
-                            : "Ajukan Tiket Hapus"
-                        }
-                        className="p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                      >
-                        {roleMeta.canDirectlyDelete ? (
-                          <Trash2 className="w-4 h-4" />
-                        ) : (
-                          <Ticket className="w-4 h-4" />
-                        )}
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={photoSrc}
+                        alt="Nota"
+                        className="w-7 h-7 rounded-md object-cover border border-emerald-500/40 shrink-0"
+                      />
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                        {tx.proofPhotoDescription ||
+                          "Foto Bukti Kuitansi / Barang"}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#134B70] dark:text-[#86D3B6] shrink-0">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Lihat Foto
+                    </span>
                   </div>
-                </div>
+                )}
               </div>
             );
           })
         )}
       </div>
 
-      {/* Add Transaction Modal */}
-      {showAdd && (
+      {/* Add / Edit Transaction Modal */}
+      {showForm && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-white dark:bg-[#0A0D10] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white">
-                Catat Transaksi Kas
+                {editingTx
+                  ? "Edit Transaksi Kas RT"
+                  : "Catat Transaksi Kas RT"}
               </h3>
               <button
-                onClick={() => setShowAdd(false)}
+                type="button"
+                onClick={() => setShowForm(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleAdd} className="p-5 space-y-4">
+            <form onSubmit={handleSave} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-2">
                 {(["PEMASUKAN", "PENGELUARAN"] as const).map((t) => (
                   <button
@@ -352,7 +537,9 @@ export function TransactionsView() {
                     onClick={() => {
                       setType(t);
                       setCategory(
-                        t === "PEMASUKAN" ? "IURAN_WARGA" : "GAJI_KEBERSIHAN"
+                        t === "PEMASUKAN"
+                          ? "IURAN_WARGA"
+                          : "PEMELIHARAAN_FASUM"
                       );
                     }}
                     className={`py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
@@ -369,7 +556,39 @@ export function TransactionsView() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Kategori</label>
+                <label className="block text-xs font-semibold mb-1">
+                  Nominal (Rp)
+                </label>
+                <input
+                  required
+                  inputMode="numeric"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+                  placeholder="50000"
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-bold"
+                />
+                <div className="flex gap-1.5 overflow-x-auto pt-2 pb-0.5">
+                  {QUICK_AMOUNTS.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setAmount(String(amt))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap cursor-pointer ${
+                        amount === String(amt)
+                          ? "bg-[#134B70] text-white border-[#134B70] dark:bg-[#86D3B6] dark:text-[#003827]"
+                          : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900"
+                      }`}
+                    >
+                      {formatRupiah(amt)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Kategori Transaksi
+                </label>
                 <select
                   value={category}
                   onChange={(e) =>
@@ -388,7 +607,7 @@ export function TransactionsView() {
               {type === "PEMASUKAN" && (
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    Warga / Pelaku Usaha (Opsional)
+                    Warga / Pelaku Usaha Pembayar (Opsional)
                   </label>
                   <select
                     value={citizenId}
@@ -398,13 +617,18 @@ export function TransactionsView() {
                         (item) => String(item.id) === e.target.value
                       );
                       if (c) {
-                        setTitle(`Iuran - ${c.name}`);
-                        setAmount(String(c.monthlyFee));
+                        if (!editingTx) {
+                          setTitle(`Iuran - ${c.name}`);
+                          setAmount(String(c.monthlyFee));
+                        }
+                        setAddress(c.houseNumber);
                       }
                     }}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   >
-                    <option value="">-- Pilih Warga --</option>
+                    <option value="">
+                      -- Umum / Donasi Bebas / Kas Awal --
+                    </option>
                     {citizens.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.houseNumber})
@@ -414,36 +638,21 @@ export function TransactionsView() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Judul / Keterangan Transaksi
-                </label>
-                <input
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Iuran Warga - Budi Santoso"
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    Nominal (Rp)
+                    Alamat (Opsional)
                   </label>
                   <input
-                    required
-                    inputMode="numeric"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
-                    placeholder="50000"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Contoh: Jl. Jati Raya No. 04"
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    Metode Bayar
+                    Metode Pembayaran
                   </label>
                   <select
                     value={paymentMethod}
@@ -465,26 +674,84 @@ export function TransactionsView() {
 
               <div>
                 <label className="block text-xs font-semibold mb-1">
-                  Foto Bukti / Nota (Opsional)
+                  Keterangan (Default: {CATEGORY_META[category]?.title})
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer text-xs text-slate-500">
-                  <ImageIcon className="w-4 h-4" />
-                  <span>
-                    {proofPhotoDataUrl
-                      ? "Foto nota terlampir (klik untuk ganti)"
-                      : "Pilih gambar bukti nota..."}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                </label>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={
+                    type === "PEMASUKAN"
+                      ? "Contoh: Iuran Warga (Opsional)"
+                      : "Contoh: Beli Lampu Jalan & Kabel (Opsional)"
+                  }
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Catatan</label>
+                <label className="block text-xs font-semibold mb-1">
+                  Foto Kuitansi / Barang (Opsional)
+                </label>
+                <div className="flex gap-1.5 overflow-x-auto pb-1.5">
+                  {PHOTO_DESCRIPTIONS.map((desc) => (
+                    <button
+                      key={desc}
+                      type="button"
+                      onClick={() => setProofPhotoDescription(desc)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap cursor-pointer ${
+                        proofPhotoDescription === desc
+                          ? "bg-red-50 border-red-400 text-red-700 dark:bg-red-950/40 dark:text-red-300 font-semibold"
+                          : "border-slate-200 dark:border-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {desc}
+                    </button>
+                  ))}
+                </div>
+                {proofPhotoDataUrl ? (
+                  <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                    <img
+                      src={proofPhotoDataUrl}
+                      alt="Preview Nota"
+                      className="w-full max-h-40 object-contain rounded-lg bg-slate-50 dark:bg-slate-900"
+                    />
+                    <div className="flex justify-between items-center text-xs">
+                      <label className="font-semibold text-[#134B70] dark:text-[#86D3B6] hover:underline cursor-pointer">
+                        Ganti Foto
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setProofPhotoDataUrl(null)}
+                        className="font-semibold text-red-600 hover:underline cursor-pointer"
+                      >
+                        Hapus Foto
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex items-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer text-xs text-slate-500 hover:border-[#134B70]">
+                    <ImageIcon className="w-4 h-4" />
+                    <span>Pilih gambar bukti nota / kamera...</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Catatan Tambahan / Nomor Nota (Opsional)
+                </label>
                 <textarea
                   rows={2}
                   value={notes}
@@ -493,136 +760,62 @@ export function TransactionsView() {
                 />
               </div>
 
-              <button
-                type="submit"
-                className="w-full py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white font-semibold text-sm cursor-pointer"
-              >
-                Simpan Transaksi
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Kuitansi Modal */}
-      {receiptTx && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0A0D10] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="bg-[#134B70] text-white p-5 flex items-center gap-3.5">
-              <img
-                src="/logo-rt004.webp"
-                alt="Logo RT 004"
-                className="w-14 h-14 rounded-2xl object-contain bg-[#C8ECE6] p-0.5 border border-white/30 shrink-0"
-              />
-              <div>
-                <p className="text-[11px] uppercase tracking-widest text-[#86D3B6] font-semibold">
-                  Kuitansi Resmi RT 004 / RW 08
-                </p>
-                <h3 className="font-bold text-lg leading-tight mt-0.5">Kas Pintar RT004/08</h3>
-                <p className="text-xs text-sky-100">
-                  Kel. Jati, Pulogadung, Jakarta Timur
-                </p>
-              </div>
-            </div>
-            <div className="p-5 space-y-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-500">No. Kuitansi</span>
-                <span className="font-mono font-semibold">
-                  {receiptTx.receiptNumber || "-"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Tanggal</span>
-                <span>{formatDateId(receiptTx.dateMillis)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Keterangan</span>
-                <span className="font-semibold text-right">{receiptTx.title}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Metode</span>
-                <span>{PAYMENT_METHOD_LABEL[receiptTx.paymentMethod]}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Dicatat oleh</span>
-                <span>{receiptTx.recordedBy}</span>
-              </div>
-              <div className="pt-3 border-t border-dashed border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                <span className="font-semibold">Total Nominal</span>
-                <span className="text-xl font-bold text-[#134B70] dark:text-[#86D3B6]">
-                  {formatRupiah(receiptTx.amount)}
-                </span>
-              </div>
-              {receiptTx.proofPhotoDataUrl && (
-                <div className="pt-2">
-                  <p className="text-xs text-slate-500 mb-1">Bukti Nota:</p>
-                  <img
-                    src={receiptTx.proofPhotoDataUrl}
-                    alt="Bukti Nota"
-                    className="w-full max-h-48 object-contain rounded-xl border border-slate-200 dark:border-slate-700"
-                  />
-                </div>
-              )}
-              <div className="flex gap-2 pt-3 no-print">
-                <button
-                  onClick={() => window.print()}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#134B70] text-white font-semibold text-xs cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  Cetak / PDF
-                </button>
-                <button
-                  onClick={() => setReceiptTx(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Request Deletion Ticket Modal */}
-      {ticketTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0A0D10] rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-            <h3 className="font-bold text-slate-900 dark:text-white">
-              Ajukan Tiket Penghapusan Data
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Demi tata kelola audit, penghapusan transaksi{" "}
-              <strong>{ticketTarget.title}</strong> ({formatRupiah(ticketTarget.amount)})
-              memerlukan persetujuan Ketua RT.
-            </p>
-            <form onSubmit={handleSubmitTicket} className="space-y-3">
-              <textarea
-                required
-                rows={3}
-                value={ticketReason}
-                onChange={(e) => setTicketReason(e.target.value)}
-                placeholder="Tuliskan alasan penghapusan (misal: salah nominal / input ganda)..."
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm cursor-pointer"
-                >
-                  Kirim Tiket ke Ketua RT
-                </button>
+              <div className="flex gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setTicketTarget(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm cursor-pointer"
+                  onClick={() => setShowForm(false)}
+                  className="px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold cursor-pointer"
                 >
                   Batal
                 </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white font-semibold text-sm cursor-pointer"
+                >
+                  {editingTx ? "Simpan Perubahan" : "Simpan Transaksi"}
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Official Kwitansi Modal */}
+      <ReceiptVoucherModal
+        transaction={receiptTx}
+        onClose={() => setReceiptTx(null)}
+      />
+
+      {/* Photo Zoom Modal */}
+      <PhotoViewerModal
+        photoUrl={photoPreview?.url ?? null}
+        title={photoPreview?.title}
+        description={photoPreview?.desc}
+        onClose={() => setPhotoPreview(null)}
+      />
+
+      {/* Request Deletion Ticket Modal */}
+      <DeletionTicketModal
+        isOpen={Boolean(ticketTarget)}
+        targetTitle={ticketTarget?.title ?? ""}
+        targetAmount={ticketTarget?.amount ?? 0}
+        targetLabel="transaksi kas"
+        onClose={() => setTicketTarget(null)}
+        onSubmit={(reason) => {
+          if (!ticketTarget) return;
+          submitDeletionTicket({
+            targetType: "TRANSACTION",
+            targetId: ticketTarget.id,
+            targetSyncId: ticketTarget.syncId,
+            targetTitle: ticketTarget.title,
+            targetAmount: ticketTarget.amount,
+            targetDateMillis: ticketTarget.dateMillis,
+            reason,
+          });
+          setTicketTarget(null);
+          alert("Tiket penghapusan berhasil dikirim ke Ketua RT.");
+        }}
+      />
     </div>
   );
 }
