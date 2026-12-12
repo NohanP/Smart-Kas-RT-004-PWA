@@ -30,6 +30,8 @@ import {
   getEffectiveRecordingMonth,
   getMonthName,
 } from "@/lib/format";
+import { buildCitizensSheet } from "@/lib/reportUtils";
+import { ExportMenuButton } from "../ExportMenuButton";
 import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
 import { DeletionTicketModal } from "../DeletionTicketModal";
 
@@ -219,15 +221,33 @@ export function CitizensView() {
             (Total {citizens.length} KK/Unit)
           </p>
         </div>
-        {roleMeta?.canManageCitizens && (
-          <button
-            onClick={openAddModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-sm font-semibold cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Warga
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportMenuButton
+            label="Ekspor Warga"
+            filenameBase={`Data_Warga_RT004_${checkMonthName}_${selectedYear}`}
+            getSheet={() => {
+              const paidIds = new Set(
+                citizensWithStatus
+                  .filter((item) => item.isPaid)
+                  .map((item) => item.citizen.id)
+              );
+              return buildCitizensSheet(
+                filtered.map((item) => item.citizen),
+                paidIds,
+                `${checkMonthName} ${selectedYear}`
+              );
+            }}
+          />
+          {roleMeta?.canManageCitizens && (
+            <button
+              onClick={openAddModal}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Warga
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Search & Category Filter */}

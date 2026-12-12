@@ -1,14 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Printer,
-  Share2,
-  Check,
-  FileSpreadsheet,
-  Wallet,
-  Coins,
-} from "lucide-react";
+import { Printer, Share2, Check, Wallet, Coins } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { CATEGORY_META, TransactionCategory } from "@/types/models";
 import {
@@ -19,10 +12,11 @@ import {
   getMonthName,
 } from "@/lib/format";
 import {
+  buildOperationalTransactionsSheet,
+  buildPettyCashSheet,
   computePeriodBalances,
-  exportOperationalCsv,
-  exportPettyCashCsv,
 } from "@/lib/reportUtils";
+import { ExportMenuButton } from "../ExportMenuButton";
 
 export function ReportView() {
   const {
@@ -200,14 +194,6 @@ export function ReportView() {
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const handleExportCsv = () => {
-    if (reportTab === "OPERATIONAL") {
-      exportOperationalCsv(periodOpTx, periodSlug);
-    } else {
-      exportPettyCashCsv(periodPettyTx, periodSlug);
-    }
-  };
-
   return (
     <div className="space-y-4">
       {/* Report Type Selector & Export Actions */}
@@ -238,13 +224,19 @@ export function ReportView() {
             {copied ? "Tersalin!" : "Salin Teks WA"}
           </button>
 
-          <button
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-semibold cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Excel / CSV
-          </button>
+          <ExportMenuButton
+            label="Ekspor (Excel / CSV / Sheets)"
+            filenameBase={
+              reportTab === "OPERATIONAL"
+                ? `Rekap_Kas_Operasional_RT004_${periodSlug}`
+                : `Rekap_Kas_Kecil_BPKK_RT004_${periodSlug}`
+            }
+            getSheet={() =>
+              reportTab === "OPERATIONAL"
+                ? buildOperationalTransactionsSheet(periodOpTx)
+                : buildPettyCashSheet(periodPettyTx)
+            }
+          />
 
           <button
             onClick={() => window.print()}
@@ -268,7 +260,7 @@ export function ReportView() {
           }`}
         >
           <Wallet className="w-4 h-4 shrink-0" />
-          <span>Laporan Kas Operasional</span>
+          <span>Rekapitulasi Kas Operasional</span>
         </button>
         <button
           type="button"
@@ -280,7 +272,7 @@ export function ReportView() {
           }`}
         >
           <Coins className="w-4 h-4 shrink-0" />
-          <span>Laporan Kas Kecil (BPKK)</span>
+          <span>Rekapitulasi Kas Kecil (BPKK)</span>
         </button>
       </div>
 

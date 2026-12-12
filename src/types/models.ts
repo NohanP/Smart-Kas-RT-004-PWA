@@ -185,6 +185,7 @@ export interface Transaction {
   receiptNumber: string;
   notes: string;
   createdAtMillis: number;
+  proofPhotoUri?: string | null;
   proofPhotoDataUrl?: string | null;
   proofPhotoCloudUrl?: string | null;
   proofPhotoDescription?: string | null;

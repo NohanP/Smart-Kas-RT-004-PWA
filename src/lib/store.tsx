@@ -90,6 +90,16 @@ interface AppContextValue {
   // Profiles
   updateUserProfile: (profile: UserProfile) => void;
 
+  // Full Backup Import (Ketua RT Only)
+  importBackupData: (
+    payload: {
+      citizens?: Citizen[];
+      transactions?: Transaction[];
+      tickets?: DeletionTicket[];
+      profiles?: UserProfile[];
+    },
+    mode: "MERGE" | "REPLACE"
+  ) => Promise<{ ok: boolean; message: string }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -323,20 +333,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addCitizen = (
     data: Omit<Citizen, "id" | "createdAtMillis" | "updatedAtMillis">
   ) => {
+    const ts = Date.now();
+    const tempId =
+      citizens.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+    const optimistic: Citizen = {
+      ...data,
+      id: tempId,
+      createdAtMillis: ts,
+      updatedAtMillis: ts,
+    };
+    setCitizens((prev) => [optimistic, ...prev]);
+
     void mutateCloud<Citizen>("citizen.save", data).then((citizen) => {
-      if (citizen) setCitizens((prev) => [citizen, ...prev]);
+      if (citizen) {
+        setCitizens((prev) =>
+          prev.map((c) => (c.id === tempId ? citizen : c))
+        );
+      }
     });
   };
 
   const updateCitizen = (citizen: Citizen) => {
-    void mutateCloud<Citizen>("citizen.save", citizen).then((saved) => {
-      if (saved) setCitizens((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    const updatedLocal: Citizen = { ...citizen, updatedAtMillis: Date.now() };
+    setCitizens((prev) =>
+      prev.map((c) => (c.id === citizen.id ? updatedLocal : c))
+    );
+
+    void mutateCloud<Citizen>("citizen.save", updatedLocal).then((saved) => {
+      if (saved) {
+        setCitizens((prev) =>
+          prev.map((c) => (c.id === saved.id ? saved : c))
+        );
+      }
     });
   };
 
   const deleteCitizenDirect = (id: number) => {
+    const previous = citizens;
+    setCitizens((prev) => prev.filter((c) => c.id !== id));
     void mutateCloud("citizen.delete", { id }).then((result) => {
-      if (result) setCitizens((prev) => prev.filter((c) => c.id !== id));
+      if (!result && activeRole !== "KETUA_RT") {
+        setCitizens(previous);
+      }
     });
   };
 
@@ -347,11 +385,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     > & { receiptNumber?: string; bpkkNumber?: string }
   ) => {
     const ts = Date.now();
+    const tempId =
+      transactions.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+    const photoUrl = data.proofPhotoCloudUrl ?? data.proofPhotoDataUrl ?? null;
     const newTx: Transaction = {
       ...data,
-      id: 0,
+      id: tempId,
       syncId: generateSyncId(),
       createdAtMillis: ts,
+      proofPhotoCloudUrl: photoUrl,
+      proofPhotoDataUrl: data.proofPhotoDataUrl ?? photoUrl,
       receiptNumber: data.isPettyCash
         ? ""
         : data.receiptNumber || generateReceiptNumber(data.month, data.year),
@@ -359,23 +402,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? data.bpkkNumber || generateBpkkNumber(data.month, data.year)
         : "",
     };
-    void mutateCloud<Transaction>("transaction.save", newTx).then((saved) => {
-      if (saved) {
-        setTransactions((prev) => [
-          { ...saved, proofPhotoDataUrl: newTx.proofPhotoDataUrl },
-          ...prev,
-        ]);
-      }
-    });
-  };
+    setTransactions((prev) => [newTx, ...prev]);
 
-  const updateTransaction = (tx: Transaction) => {
-    void mutateCloud<Transaction>("transaction.save", tx).then((saved) => {
+    void mutateCloud<Transaction>("transaction.save", {
+      ...newTx,
+      id: 0,
+    }).then((saved) => {
       if (saved) {
         setTransactions((prev) =>
           prev.map((t) =>
             t.syncId === saved.syncId
-              ? { ...saved, proofPhotoDataUrl: tx.proofPhotoDataUrl }
+              ? {
+                  ...saved,
+                  proofPhotoDataUrl:
+                    saved.proofPhotoCloudUrl ?? newTx.proofPhotoDataUrl,
+                }
               : t
           )
         );
@@ -383,11 +424,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateTransaction = (tx: Transaction) => {
+    const photoUrl = tx.proofPhotoCloudUrl ?? tx.proofPhotoDataUrl ?? null;
+    const updatedTx: Transaction = {
+      ...tx,
+      proofPhotoCloudUrl: photoUrl,
+      proofPhotoDataUrl: tx.proofPhotoDataUrl ?? photoUrl,
+    };
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.syncId === updatedTx.syncId || t.id === updatedTx.id ? updatedTx : t
+      )
+    );
+
+    void mutateCloud<Transaction>("transaction.save", updatedTx).then(
+      (saved) => {
+        if (saved) {
+          setTransactions((prev) =>
+            prev.map((t) =>
+              t.syncId === saved.syncId
+                ? {
+                    ...saved,
+                    proofPhotoDataUrl:
+                      saved.proofPhotoCloudUrl ?? updatedTx.proofPhotoDataUrl,
+                  }
+                : t
+            )
+          );
+        }
+      }
+    );
+  };
+
   const deleteTransactionDirect = (id: number) => {
     const transaction = transactions.find((item) => item.id === id);
     if (!transaction) return;
-    void mutateCloud("transaction.delete", { syncId: transaction.syncId }).then((result) => {
-      if (result) setTransactions((prev) => prev.filter((t) => t.id !== id));
+    const previous = transactions;
+    setTransactions((prev) =>
+      prev.filter((t) => t.id !== id && t.syncId !== transaction.syncId)
+    );
+    void mutateCloud("transaction.delete", {
+      syncId: transaction.syncId,
+    }).then((result) => {
+      if (!result && activeRole !== "KETUA_RT") {
+        setTransactions(previous);
+      }
     });
   };
 
@@ -456,9 +537,88 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateUserProfile = (profile: UserProfile) => {
+    setProfiles((prev) =>
+      prev.map((p) => (p.role === profile.role ? profile : p))
+    );
     void mutateCloud<UserProfile>("profile.save", profile).then((saved) => {
       if (saved) setProfiles((prev) => prev.map((p) => (p.role === saved.role ? saved : p)));
     });
+  };
+
+  const importBackupData = async (
+    payload: {
+      citizens?: Citizen[];
+      transactions?: Transaction[];
+      tickets?: DeletionTicket[];
+      profiles?: UserProfile[];
+    },
+    mode: "MERGE" | "REPLACE"
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (activeRole !== "KETUA_RT") {
+      return {
+        ok: false,
+        message: "Hanya Ketua RT yang dapat melakukan impor backup data.",
+      };
+    }
+
+    const cloudResult = await mutateCloud<CloudData>("backup.import", {
+      mode,
+      citizens: payload.citizens ?? [],
+      transactions: payload.transactions ?? [],
+      tickets: payload.tickets ?? [],
+      profiles: payload.profiles ?? [],
+    });
+
+    if (cloudResult) {
+      applyCloudData(cloudResult);
+      return {
+        ok: true,
+        message: `Backup berhasil diimpor ke Neon PostgreSQL (${cloudResult.citizens.length} warga, ${cloudResult.transactions.length} transaksi, ${cloudResult.tickets.length} tiket).`,
+      };
+    }
+
+    // Offline / local fallback if Neon is unreachable
+    if (mode === "REPLACE") {
+      if (payload.citizens) setCitizens(payload.citizens);
+      if (payload.transactions) setTransactions(payload.transactions);
+      if (payload.tickets) setTickets(payload.tickets);
+      if (payload.profiles) setProfiles(payload.profiles);
+    } else {
+      if (payload.citizens?.length) {
+        setCitizens((prev) => {
+          const map = new Map(prev.map((c) => [c.id, c]));
+          for (const c of payload.citizens!) map.set(c.id, c);
+          return Array.from(map.values());
+        });
+      }
+      if (payload.transactions?.length) {
+        setTransactions((prev) => {
+          const map = new Map(prev.map((t) => [t.syncId, t]));
+          for (const t of payload.transactions!) map.set(t.syncId, t);
+          return Array.from(map.values());
+        });
+      }
+      if (payload.tickets?.length) {
+        setTickets((prev) => {
+          const map = new Map(prev.map((t) => [t.ticketId, t]));
+          for (const t of payload.tickets!) map.set(t.ticketId, t);
+          return Array.from(map.values());
+        });
+      }
+      if (payload.profiles?.length) {
+        setProfiles((prev) => {
+          const map = new Map(prev.map((p) => [p.role, p]));
+          for (const p of payload.profiles!) map.set(p.role, p);
+          return Array.from(map.values());
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      message:
+        "Backup berhasil dipulihkan ke penyimpanan lokal browser (periksa koneksi Neon bila ingin sinkronisasi cloud).",
+    };
   };
 
   return (
@@ -496,6 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         approveTicket,
         rejectTicket,
         updateUserProfile,
+        importBackupData,
       }}
     >
       {children}

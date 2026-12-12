@@ -1,13 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Check,
-  FileSpreadsheet,
-  Printer,
-  Share2,
-  X,
-} from "lucide-react";
+import { Check, Printer, Share2, X } from "lucide-react";
 import {
   CATEGORY_META,
   Transaction,
@@ -15,7 +9,8 @@ import {
   UserProfile,
 } from "@/types/models";
 import { formatDateId, formatRupiah } from "@/lib/format";
-import { exportPettyCashCsv } from "@/lib/reportUtils";
+import { buildPettyCashSheet } from "@/lib/reportUtils";
+import { ExportMenuButton } from "./ExportMenuButton";
 
 interface PettyCashReportModalProps {
   isOpen: boolean;
@@ -125,14 +120,11 @@ export function PettyCashReportModal({
               )}
               {copied ? "Tersalin!" : "Salin WA"}
             </button>
-            <button
-              type="button"
-              onClick={() => exportPettyCashCsv(transactions, periodSlug)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 text-xs font-semibold cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              Excel / CSV
-            </button>
+            <ExportMenuButton
+              label="Ekspor"
+              filenameBase={`Rekap_Kas_Kecil_RT004_${periodSlug}`}
+              getSheet={() => buildPettyCashSheet(transactions)}
+            />
             <button
               type="button"
               onClick={() => window.print()}

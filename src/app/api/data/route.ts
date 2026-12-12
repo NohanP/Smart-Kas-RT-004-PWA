@@ -52,6 +52,7 @@ function mapTransaction(row: DbRow): Transaction {
     receiptNumber: String(row.receipt_number ?? ""),
     notes: String(row.notes ?? ""),
     createdAtMillis: number(row.created_at_millis),
+    proofPhotoUri: nullableString(row.proof_photo_uri),
     proofPhotoCloudUrl: nullableString(row.proof_photo_cloud_url),
     proofPhotoDescription: nullableString(row.proof_photo_description),
     isPettyCash: Boolean(row.is_petty_cash),
@@ -206,6 +207,9 @@ export async function POST(request: NextRequest) {
 
       case "transaction.save": {
         if (!roleCanRecord(session.role)) return jsonError("Akses pencatatan kas diperlukan.", 403);
+        const photoCloud =
+          record.proofPhotoCloudUrl ?? record.proofPhotoDataUrl ?? null;
+        const photoUri = record.proofPhotoUri ?? null;
         const values = [
           record.syncId,
           record.title,
@@ -224,7 +228,8 @@ export async function POST(request: NextRequest) {
           record.receiptNumber ?? "",
           record.notes ?? "",
           record.createdAtMillis ?? now,
-          record.proofPhotoCloudUrl ?? null,
+          photoUri,
+          photoCloud,
           record.proofPhotoDescription ?? null,
           record.isPettyCash,
           record.bpkkNumber ?? "",
@@ -236,12 +241,12 @@ export async function POST(request: NextRequest) {
           `INSERT INTO transactions (
             sync_id, title, amount, type, category, citizen_id, citizen_name, address,
             month, year, date_millis, recorded_by, payment_method, is_approved_by_ketua,
-            receipt_number, notes, created_at_millis, proof_photo_cloud_url,
+            receipt_number, notes, created_at_millis, proof_photo_uri, proof_photo_cloud_url,
             proof_photo_description, is_petty_cash, bpkk_number, recipient_person,
             room_code, is_deleted, updated_at_millis
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-            $15, $16, $17, $18, $19, $20, $21, $22, $23, FALSE, $24
+            $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, FALSE, $25
           )
           ON CONFLICT (sync_id) DO UPDATE SET
             title = EXCLUDED.title, amount = EXCLUDED.amount, type = EXCLUDED.type,
@@ -251,6 +256,7 @@ export async function POST(request: NextRequest) {
             recorded_by = EXCLUDED.recorded_by, payment_method = EXCLUDED.payment_method,
             is_approved_by_ketua = EXCLUDED.is_approved_by_ketua,
             receipt_number = EXCLUDED.receipt_number, notes = EXCLUDED.notes,
+            proof_photo_uri = EXCLUDED.proof_photo_uri,
             proof_photo_cloud_url = EXCLUDED.proof_photo_cloud_url,
             proof_photo_description = EXCLUDED.proof_photo_description,
             is_petty_cash = EXCLUDED.is_petty_cash, bpkk_number = EXCLUDED.bpkk_number,
@@ -359,6 +365,239 @@ export async function POST(request: NextRequest) {
           notes: String(row.notes ?? ""),
         };
         return NextResponse.json({ record: profile });
+      }
+
+      case "backup.import": {
+        if (session.role !== "KETUA_RT") {
+          return jsonError(
+            "Hanya Ketua RT yang memiliki otoritas impor backup data.",
+            403
+          );
+        }
+        const mode = String(record.mode ?? "MERGE");
+        const importCitizens = Array.isArray(record.citizens)
+          ? (record.citizens as DbRow[])
+          : [];
+        const importTransactions = Array.isArray(record.transactions)
+          ? (record.transactions as DbRow[])
+          : [];
+        const importTickets = Array.isArray(record.tickets)
+          ? (record.tickets as DbRow[])
+          : [];
+        const importProfiles = Array.isArray(record.profiles)
+          ? (record.profiles as DbRow[])
+          : [];
+
+        if (mode === "REPLACE") {
+          await neonQuery(
+            "DELETE FROM deletion_tickets WHERE room_code = $1",
+            [ROOM_CODE]
+          );
+          await neonQuery("DELETE FROM transactions WHERE room_code = $1", [
+            ROOM_CODE,
+          ]);
+          await neonQuery("DELETE FROM citizens WHERE room_code = $1", [
+            ROOM_CODE,
+          ]);
+        }
+
+        const citizenIdSet = new Set<number>();
+        for (const c of importCitizens) {
+          const cid = number(c.id);
+          if (cid > 0) {
+            await neonQuery(
+              `INSERT INTO citizens
+                (id, name, house_number, phone, type, monthly_fee, notes, is_active, room_code, created_at_millis, updated_at_millis)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+               ON CONFLICT (id) DO UPDATE SET
+                 name = EXCLUDED.name, house_number = EXCLUDED.house_number, phone = EXCLUDED.phone,
+                 type = EXCLUDED.type, monthly_fee = EXCLUDED.monthly_fee, notes = EXCLUDED.notes,
+                 is_active = EXCLUDED.is_active, room_code = EXCLUDED.room_code,
+                 updated_at_millis = EXCLUDED.updated_at_millis`,
+              [
+                cid,
+                String(c.name ?? ""),
+                String(c.houseNumber ?? ""),
+                String(c.phone ?? ""),
+                String(c.type ?? "WARGA_TETAP"),
+                number(c.monthlyFee) || 50000,
+                String(c.notes ?? ""),
+                c.isActive !== false,
+                ROOM_CODE,
+                number(c.createdAtMillis) || now,
+                now,
+              ]
+            );
+            citizenIdSet.add(cid);
+          } else {
+            const inserted = await neonQuery<DbRow>(
+              `INSERT INTO citizens
+                (name, house_number, phone, type, monthly_fee, notes, is_active, room_code, created_at_millis, updated_at_millis)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+              [
+                String(c.name ?? ""),
+                String(c.houseNumber ?? ""),
+                String(c.phone ?? ""),
+                String(c.type ?? "WARGA_TETAP"),
+                number(c.monthlyFee) || 50000,
+                String(c.notes ?? ""),
+                c.isActive !== false,
+                ROOM_CODE,
+                number(c.createdAtMillis) || now,
+                now,
+              ]
+            );
+            if (inserted[0]) citizenIdSet.add(number(inserted[0].id));
+          }
+        }
+
+        // Also include existing citizen IDs when merging so foreign keys never fail
+        const existingCitizenRows = await neonQuery<DbRow>(
+          "SELECT id FROM citizens"
+        );
+        for (const r of existingCitizenRows) {
+          citizenIdSet.add(number(r.id));
+        }
+
+        await neonQuery(
+          `SELECT setval('citizens_id_seq', GREATEST(COALESCE((SELECT MAX(id) FROM citizens), 0), 1), true)`
+        );
+
+        for (const tx of importTransactions) {
+          const rawCid =
+            tx.citizenId === null || tx.citizenId === undefined
+              ? null
+              : number(tx.citizenId);
+          const safeCid =
+            rawCid && citizenIdSet.has(rawCid) ? rawCid : null;
+          const syncId =
+            String(tx.syncId ?? "").trim() ||
+            `TX-IMP-${now}-${Math.random().toString(36).slice(2, 7)}`;
+          const photoCloud =
+            nullableString(tx.proofPhotoCloudUrl) ??
+            nullableString(tx.proofPhotoDataUrl);
+
+          await neonQuery(
+            `INSERT INTO transactions (
+              sync_id, title, amount, type, category, citizen_id, citizen_name, address,
+              month, year, date_millis, recorded_by, payment_method, is_approved_by_ketua,
+              receipt_number, notes, created_at_millis, proof_photo_uri, proof_photo_cloud_url,
+              proof_photo_description, is_petty_cash, bpkk_number, recipient_person,
+              room_code, is_deleted, updated_at_millis
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+              $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, FALSE, $25
+            )
+            ON CONFLICT (sync_id) DO UPDATE SET
+              title = EXCLUDED.title, amount = EXCLUDED.amount, type = EXCLUDED.type,
+              category = EXCLUDED.category, citizen_id = EXCLUDED.citizen_id,
+              citizen_name = EXCLUDED.citizen_name, address = EXCLUDED.address,
+              month = EXCLUDED.month, year = EXCLUDED.year, date_millis = EXCLUDED.date_millis,
+              recorded_by = EXCLUDED.recorded_by, payment_method = EXCLUDED.payment_method,
+              is_approved_by_ketua = EXCLUDED.is_approved_by_ketua,
+              receipt_number = EXCLUDED.receipt_number, notes = EXCLUDED.notes,
+              proof_photo_uri = EXCLUDED.proof_photo_uri,
+              proof_photo_cloud_url = EXCLUDED.proof_photo_cloud_url,
+              proof_photo_description = EXCLUDED.proof_photo_description,
+              is_petty_cash = EXCLUDED.is_petty_cash, bpkk_number = EXCLUDED.bpkk_number,
+              recipient_person = EXCLUDED.recipient_person,
+              room_code = EXCLUDED.room_code, is_deleted = FALSE,
+              updated_at_millis = EXCLUDED.updated_at_millis`,
+            [
+              syncId,
+              String(tx.title ?? "Transaksi Kas"),
+              number(tx.amount),
+              String(tx.type ?? "PEMASUKAN"),
+              String(tx.category ?? "PEMASUKAN_LAINNYA"),
+              safeCid,
+              nullableString(tx.citizenName),
+              nullableString(tx.address),
+              number(tx.month) || 1,
+              number(tx.year) || new Date().getFullYear(),
+              number(tx.dateMillis) || now,
+              String(tx.recordedBy ?? "Bendahara RT"),
+              String(tx.paymentMethod ?? "TUNAI"),
+              tx.isApprovedByKetua !== false,
+              String(tx.receiptNumber ?? ""),
+              String(tx.notes ?? ""),
+              number(tx.createdAtMillis) || now,
+              nullableString(tx.proofPhotoUri),
+              photoCloud,
+              nullableString(tx.proofPhotoDescription),
+              Boolean(tx.isPettyCash),
+              String(tx.bpkkNumber ?? ""),
+              nullableString(tx.recipientPerson),
+              ROOM_CODE,
+              now,
+            ]
+          );
+        }
+
+        await neonQuery(
+          `SELECT setval('transactions_id_seq', GREATEST(COALESCE((SELECT MAX(id) FROM transactions), 0), 1), true)`
+        );
+
+        for (const tk of importTickets) {
+          const ticketId =
+            String(tk.ticketId ?? "").trim() ||
+            `TIK-IMP-${now}-${Math.random().toString(36).slice(2, 6)}`;
+          await neonQuery(
+            `INSERT INTO deletion_tickets (
+              ticket_id, target_type, target_id, target_sync_id, target_title, target_amount,
+              target_date_millis, reason, requested_by, requested_by_role, requested_at_millis,
+              status, reviewed_by, reviewed_at_millis, review_notes, room_code
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+            ON CONFLICT (ticket_id) DO UPDATE SET
+              status = EXCLUDED.status,
+              reviewed_by = EXCLUDED.reviewed_by,
+              reviewed_at_millis = EXCLUDED.reviewed_at_millis,
+              review_notes = EXCLUDED.review_notes`,
+            [
+              ticketId,
+              String(tk.targetType ?? "TRANSACTION"),
+              number(tk.targetId),
+              String(tk.targetSyncId ?? ""),
+              String(tk.targetTitle ?? ""),
+              number(tk.targetAmount),
+              number(tk.targetDateMillis) || now,
+              String(tk.reason ?? "-"),
+              String(tk.requestedBy ?? "Bendahara RT"),
+              String(tk.requestedByRole ?? "BENDAHARA_RT"),
+              number(tk.requestedAtMillis) || now,
+              String(tk.status ?? "PENDING"),
+              nullableString(tk.reviewedBy),
+              tk.reviewedAtMillis === null || tk.reviewedAtMillis === undefined
+                ? null
+                : number(tk.reviewedAtMillis),
+              nullableString(tk.reviewNotes),
+              ROOM_CODE,
+            ]
+          );
+        }
+
+        for (const prof of importProfiles) {
+          if (!prof.role) continue;
+          await neonQuery(
+            `INSERT INTO user_profiles (role, role_title, name, phone, email, notes, updated_at_millis)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (role) DO UPDATE SET
+               role_title = EXCLUDED.role_title, name = EXCLUDED.name,
+               phone = EXCLUDED.phone, email = EXCLUDED.email,
+               notes = EXCLUDED.notes, updated_at_millis = EXCLUDED.updated_at_millis`,
+            [
+              String(prof.role),
+              String(prof.roleTitle ?? prof.role),
+              String(prof.name ?? ""),
+              String(prof.phone ?? ""),
+              String(prof.email ?? ""),
+              String(prof.notes ?? ""),
+              now,
+            ]
+          );
+        }
+
+        const freshData = await loadData(session.role);
+        return NextResponse.json({ record: freshData });
       }
 
       default:

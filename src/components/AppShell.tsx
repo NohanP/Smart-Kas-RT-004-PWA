@@ -16,11 +16,13 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  DatabaseBackup,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { formatPeriodLabel } from "@/lib/format";
 import { ROLE_META, UserProfile, UserRole } from "@/types/models";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
+import { BackupRestoreModal } from "./BackupRestoreModal";
 import { DashboardView } from "./views/DashboardView";
 import { TransactionsView } from "./views/TransactionsView";
 import { PettyCashView } from "./views/PettyCashView";
@@ -33,7 +35,7 @@ const NAV_ITEMS = [
   { id: "transactions", label: "Arus Kas", icon: ArrowLeftRight },
   { id: "pettycash", label: "Kas Kecil", icon: Coins },
   { id: "citizens", label: "Warga", icon: Users },
-  { id: "report", label: "Laporan", icon: FileBarChart2 },
+  { id: "report", label: "Rekapitulasi", icon: FileBarChart2 },
   { id: "tickets", label: "Tiket", icon: Ticket },
 ];
 
@@ -62,6 +64,7 @@ export function AppShell() {
 
   const [activeTab, setActiveTab] = useState("dashboard");
   const [showSettings, setShowSettings] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
   const [pinDrafts, setPinDrafts] = useState<Record<UserRole, string>>({
     KETUA_RT: "",
     BENDAHARA_RT: "",
@@ -207,6 +210,17 @@ export function AppShell() {
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
+
+            {activeRole === "KETUA_RT" && (
+              <button
+                type="button"
+                onClick={() => setShowBackup(true)}
+                title="Backup & Impor Seluruh Data (Ketua RT)"
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-[#134B70] dark:text-[#86D3B6] cursor-pointer"
+              >
+                <DatabaseBackup className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               onClick={toggleTheme}
@@ -432,6 +446,25 @@ export function AppShell() {
               </div>
             )}
 
+            {activeRole === "KETUA_RT" && (
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <p className="text-xs font-semibold text-slate-500 uppercase">
+                  Backup & Pemulihan Data (Ketua RT)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettings(false);
+                    setShowBackup(true);
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <DatabaseBackup className="w-4 h-4 text-[#86D3B6]" />
+                  <span>Ekspor & Impor (Backup) Seluruh Data</span>
+                </button>
+              </div>
+            )}
+
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <p className="text-xs font-semibold text-slate-500 uppercase">
                 Database
@@ -443,6 +476,12 @@ export function AppShell() {
           </div>
         </div>
       )}
+      {/* Ketua RT Full Data Backup & Restore Modal */}
+      <BackupRestoreModal
+        isOpen={showBackup}
+        onClose={() => setShowBackup(false)}
+      />
+
       {/* Month & Year Calendar Picker Modal (Android Style) */}
       <MonthYearPickerModal
         isOpen={showPeriodPicker}

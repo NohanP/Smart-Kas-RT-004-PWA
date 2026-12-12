@@ -10,6 +10,8 @@ import {
   Ticket,
   AlertTriangle,
   ClipboardCheck,
+  DatabaseBackup,
+  Image as ImageIcon,
   Receipt,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -20,8 +22,10 @@ import {
   getEffectiveRecordingMonth,
   getMonthName,
 } from "@/lib/format";
+import { resolveTransactionPhoto } from "@/lib/photoUtils";
 import { CATEGORY_META, ROLE_META, Transaction } from "@/types/models";
 import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
+import { BackupRestoreModal } from "../BackupRestoreModal";
 
 interface Props {
   onNavigate: (tab: string) => void;
@@ -39,6 +43,7 @@ export function DashboardView({ onNavigate }: Props) {
   } = useApp();
 
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [showBackup, setShowBackup] = useState(false);
 
   const roleMeta = activeRole ? ROLE_META[activeRole] : null;
   const periodLabel = formatPeriodLabel(
@@ -276,6 +281,32 @@ export function DashboardView({ onNavigate }: Props) {
         </button>
       </div>
 
+      {/* Ketua RT Exclusive Backup & Restore Card */}
+      {activeRole === "KETUA_RT" && (
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0D10] border border-[#C8ECE6] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#134B70]/10 dark:bg-[#86D3B6]/15 flex items-center justify-center shrink-0">
+              <DatabaseBackup className="w-5 h-5 text-[#134B70] dark:text-[#86D3B6]" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Backup & Restore Seluruh Data (Ketua RT)
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Ekspor cadangan penuh (.json / Excel) atau impor pemulihan database
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowBackup(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-xs font-bold cursor-pointer"
+          >
+            Ekspor / Impor Backup
+          </button>
+        </div>
+      )}
+
       {/* Recent Transactions (Clickable to view Kwitansi / Voucher BPKK) */}
       <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 p-5">
         <div className="flex items-center justify-between mb-4">
@@ -298,6 +329,7 @@ export function DashboardView({ onNavigate }: Props) {
           <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {recentTx.map((tx) => {
               const isIn = tx.type === "PEMASUKAN";
+              const photo = resolveTransactionPhoto(tx);
               return (
                 <div
                   key={tx.id}
@@ -330,6 +362,9 @@ export function DashboardView({ onNavigate }: Props) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    {photo.displayUrl && (
+                      <ImageIcon className="w-3.5 h-3.5 text-[#266E54] dark:text-[#86D3B6]" />
+                    )}
                     <span
                       className={`text-sm font-bold whitespace-nowrap ${
                         isIn
@@ -353,6 +388,12 @@ export function DashboardView({ onNavigate }: Props) {
       <ReceiptVoucherModal
         transaction={selectedTx}
         onClose={() => setSelectedTx(null)}
+      />
+
+      {/* Ketua RT Backup & Restore Modal */}
+      <BackupRestoreModal
+        isOpen={showBackup}
+        onClose={() => setShowBackup(false)}
       />
     </div>
   );

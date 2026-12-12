@@ -32,6 +32,12 @@ import {
   getDefaultDateForPeriod,
   getEffectiveRecordingMonth,
 } from "@/lib/format";
+import {
+  compressImageToDataUrl,
+  resolveTransactionPhoto,
+} from "@/lib/photoUtils";
+import { buildOperationalTransactionsSheet } from "@/lib/reportUtils";
+import { ExportMenuButton } from "../ExportMenuButton";
 import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
 import { DeletionTicketModal } from "../DeletionTicketModal";
 import { PhotoViewerModal } from "../PhotoViewerModal";
@@ -73,6 +79,8 @@ export function TransactionsView() {
   const [ticketTarget, setTicketTarget] = useState<Transaction | null>(null);
   const [photoPreview, setPhotoPreview] = useState<{
     url: string;
+    fallbackUrl?: string | null;
+    externalUrl?: string | null;
     title: string;
     desc?: string | null;
   } | null>(null);
@@ -148,6 +156,7 @@ export function TransactionsView() {
   };
 
   const openEditModal = (tx: Transaction) => {
+    const resolved = resolveTransactionPhoto(tx);
     setEditingTx(tx);
     setType(tx.type);
     setCategory(tx.category);
@@ -157,19 +166,24 @@ export function TransactionsView() {
     setPaymentMethod(tx.paymentMethod);
     setCitizenId(tx.citizenId ? String(tx.citizenId) : "");
     setNotes(tx.notes ?? "");
-    setProofPhotoDataUrl(tx.proofPhotoDataUrl ?? null);
+    setProofPhotoDataUrl(resolved.displayUrl ?? tx.proofPhotoDataUrl ?? null);
     setProofPhotoDescription(
       tx.proofPhotoDescription || PHOTO_DESCRIPTIONS[0]
     );
     setShowForm(true);
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setProofPhotoDataUrl(String(reader.result));
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setProofPhotoDataUrl(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => setProofPhotoDataUrl(String(reader.result));
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -199,6 +213,7 @@ export function TransactionsView() {
         paymentMethod,
         notes: notes.trim(),
         proofPhotoDataUrl,
+        proofPhotoCloudUrl: proofPhotoDataUrl,
         proofPhotoDescription: proofPhotoDataUrl ? proofPhotoDescription : null,
       });
     } else {
@@ -223,6 +238,7 @@ export function TransactionsView() {
         isApprovedByKetua: true,
         notes: notes.trim(),
         proofPhotoDataUrl,
+        proofPhotoCloudUrl: proofPhotoDataUrl,
         proofPhotoDescription: proofPhotoDataUrl ? proofPhotoDescription : null,
         isPettyCash: false,
       });
@@ -271,16 +287,23 @@ export function TransactionsView() {
         </div>
       </div>
 
-      {/* Action Button */}
-      {roleMeta?.canRecordTransaction && (
-        <button
-          onClick={openAddModal}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-sm font-semibold shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Catat Transaksi Kas Operasional
-        </button>
-      )}
+      {/* Action & Export Bar */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {roleMeta?.canRecordTransaction && (
+          <button
+            onClick={openAddModal}
+            className="flex-1 min-w-[200px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white text-sm font-semibold shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Catat Transaksi Kas
+          </button>
+        )}
+        <ExportMenuButton
+          label="Ekspor Transaksi"
+          filenameBase={`Transaksi_Kas_RT004_${periodLabel.replace(/\s+/g, "_")}`}
+          getSheet={() => buildOperationalTransactionsSheet(filtered)}
+        />
+      </div>
 
       {/* Search & Filter */}
       <div className="flex flex-col sm:flex-row gap-2.5">
@@ -355,7 +378,8 @@ export function TransactionsView() {
         ) : (
           filtered.map((tx) => {
             const isIn = tx.type === "PEMASUKAN";
-            const photoSrc = tx.proofPhotoDataUrl || tx.proofPhotoCloudUrl;
+            const photo = resolveTransactionPhoto(tx);
+            const photoSrc = photo.displayUrl;
 
             return (
               <div
@@ -423,15 +447,35 @@ export function TransactionsView() {
                       {formatRupiah(tx.amount)}
                     </span>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {photoSrc && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotoPreview({
+                              url: photoSrc,
+                              fallbackUrl: photo.fallbackUrl,
+                              externalUrl: photo.externalUrl,
+                              title: tx.title,
+                              desc: tx.proofPhotoDescription,
+                            })
+                          }
+                          title="Lihat Foto Bukti Transaksi"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-sky-200 dark:border-sky-800/70 bg-sky-50/70 dark:bg-sky-950/30 text-[#134B70] dark:text-sky-300 hover:bg-sky-100 cursor-pointer"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          <span>Foto</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setReceiptTx(tx)}
-                        title="Lihat Kwitansi"
+                        title="Lihat Detail & Kwitansi"
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         <Receipt className="w-3.5 h-3.5 text-[#134B70] dark:text-[#86D3B6]" />
-                        <span>Lihat</span>
+                        <span>Detail</span>
                       </button>
 
                       {roleMeta?.canRecordTransaction && (
@@ -481,6 +525,8 @@ export function TransactionsView() {
                       e.stopPropagation();
                       setPhotoPreview({
                         url: photoSrc,
+                        fallbackUrl: photo.fallbackUrl,
+                        externalUrl: photo.externalUrl,
                         title: tx.title,
                         desc: tx.proofPhotoDescription,
                       });
@@ -490,8 +536,9 @@ export function TransactionsView() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
                         src={photoSrc}
-                        alt="Nota"
-                        className="w-7 h-7 rounded-md object-cover border border-emerald-500/40 shrink-0"
+                        alt="Thumbnail Nota"
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-lg object-cover border border-emerald-500/40 shrink-0 bg-white"
                       />
                       <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
                         {tx.proofPhotoDescription ||
@@ -780,15 +827,18 @@ export function TransactionsView() {
         </div>
       )}
 
-      {/* Official Kwitansi Modal */}
+      {/* Official Kwitansi & Detail Transaksi Modal */}
       <ReceiptVoucherModal
         transaction={receiptTx}
+        onEdit={roleMeta?.canRecordTransaction ? openEditModal : null}
         onClose={() => setReceiptTx(null)}
       />
 
       {/* Photo Zoom Modal */}
       <PhotoViewerModal
         photoUrl={photoPreview?.url ?? null}
+        fallbackUrl={photoPreview?.fallbackUrl}
+        externalUrl={photoPreview?.externalUrl}
         title={photoPreview?.title}
         description={photoPreview?.desc}
         onClose={() => setPhotoPreview(null)}
