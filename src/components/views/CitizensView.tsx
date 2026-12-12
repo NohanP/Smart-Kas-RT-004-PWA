@@ -14,6 +14,8 @@ import {
   Pencil,
   Trash2,
   Ticket,
+  LayoutGrid,
+  List,
   X,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -57,6 +59,7 @@ export function CitizensView() {
   const [paidFilter, setPaidFilter] = useState<"ALL" | "PAID" | "UNPAID">(
     "ALL"
   );
+  const [viewMode, setViewMode] = useState<"LIST" | "CARD">("LIST");
 
   // Modals
   const [showModal, setShowModal] = useState(false);
@@ -286,47 +289,203 @@ export function CitizensView() {
         </select>
       </div>
 
-      {/* Payment Status Filter Chips (Matching Android CitizenListScreen) */}
-      <div className="flex gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setPaidFilter("ALL")}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-            paidFilter === "ALL"
-              ? "bg-[#134B70] text-white border-[#134B70] dark:bg-[#86D3B6] dark:text-[#003827]"
-              : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
-          }`}
-        >
-          Semua Status ({citizens.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setPaidFilter("PAID")}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-            paidFilter === "PAID"
-              ? "bg-emerald-600 text-white border-emerald-600"
-              : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
-          }`}
-        >
-          Lunas ({paidCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => setPaidFilter("UNPAID")}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-            paidFilter === "UNPAID"
-              ? "bg-amber-500 text-white border-amber-500"
-              : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
-          }`}
-        >
-          Belum Bayar ({unpaidCount})
-        </button>
+      {/* Payment Status Filter Chips & View Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setPaidFilter("ALL")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              paidFilter === "ALL"
+                ? "bg-[#134B70] text-white border-[#134B70] dark:bg-[#86D3B6] dark:text-[#003827]"
+                : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
+            }`}
+          >
+            Semua Status ({citizens.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaidFilter("PAID")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              paidFilter === "PAID"
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
+            }`}
+          >
+            Lunas ({paidCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaidFilter("UNPAID")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              paidFilter === "UNPAID"
+                ? "bg-amber-500 text-white border-amber-500"
+                : "bg-white dark:bg-[#0A0D10] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
+            }`}
+          >
+            Belum Bayar ({unpaidCount})
+          </button>
+        </div>
+
+        {/* View Mode Toggle: List / Kartu */}
+        <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0A0D10] p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode("LIST")}
+            title="Tampilan List Ringkas"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              viewMode === "LIST"
+                ? "bg-[#134B70] text-white dark:bg-[#86D3B6] dark:text-[#003827]"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("CARD")}
+            title="Tampilan Kartu"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              viewMode === "CARD"
+                ? "bg-[#134B70] text-white dark:bg-[#86D3B6] dark:text-[#003827]"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Kartu</span>
+          </button>
+        </div>
       </div>
 
-      {/* Citizens Grid */}
+      {/* Citizens List / Grid */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
           Tidak ada data warga / pelaku usaha yang sesuai filter.
+        </div>
+      ) : viewMode === "LIST" ? (
+        <div className="rounded-2xl bg-white dark:bg-[#0A0D10] border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 font-bold uppercase text-[11px] border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="py-3 px-3 w-10 text-center">No</th>
+                  <th className="py-3 px-3">Nama & Alamat</th>
+                  <th className="py-3 px-3 hidden sm:table-cell">Kategori</th>
+                  <th className="py-3 px-3 text-right">Iuran/Bln</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                  <th className="py-3 px-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {filtered.map(({ citizen: c, isPaid, paidTx }, idx) => (
+                  <tr
+                    key={c.id}
+                    className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 text-center text-slate-400 font-mono">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
+                          {c.name}
+                        </span>
+                        {!c.isActive && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 dark:bg-slate-800">
+                            Nonaktif
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {c.houseNumber}
+                        {c.phone ? ` • ${c.phone}` : ""}
+                      </p>
+                    </td>
+                    <td className="py-2.5 px-3 hidden sm:table-cell text-slate-600 dark:text-slate-300">
+                      {CITIZEN_TYPE_META[c.type].label}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">
+                      {formatRupiah(c.monthlyFee)}
+                    </td>
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          isPaid
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                        }`}
+                      >
+                        {isPaid ? "LUNAS" : "BELUM"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        {isPaid && paidTx ? (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptTx(paidTx)}
+                            title="Lihat Kwitansi"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[#134B70] dark:text-[#86D3B6] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          roleMeta?.canRecordTransaction &&
+                          c.isActive && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickMarkPaid(c)}
+                              title="Tandai Lunas"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#266E54] hover:bg-[#1e5843] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              <span className="hidden md:inline">Lunas</span>
+                            </button>
+                          )
+                        )}
+                        {roleMeta?.canManageCitizens && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(c)}
+                              title="Edit Data Warga"
+                              className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 text-[#266E54] dark:text-[#86D3B6] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            {(roleMeta.canDirectlyDelete ||
+                              roleMeta.canSubmitDeletionTicket) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(c)}
+                                title={
+                                  roleMeta.canDirectlyDelete
+                                    ? "Hapus Warga"
+                                    : "Ajukan Tiket Hapus"
+                                }
+                                className={`p-1.5 rounded-lg border cursor-pointer ${
+                                  roleMeta.canDirectlyDelete
+                                    ? "border-red-200 dark:border-red-900/70 text-red-600 dark:text-red-400 hover:bg-red-50"
+                                    : "border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-400 hover:bg-amber-50"
+                                }`}
+                              >
+                                {roleMeta.canDirectlyDelete ? (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Ticket className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -11,7 +11,6 @@ import {
   Pencil,
   Trash2,
   Ticket,
-  FileBarChart2,
   Image as ImageIcon,
   User,
   X,
@@ -43,7 +42,6 @@ import { ExportMenuButton } from "../ExportMenuButton";
 import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
 import { DeletionTicketModal } from "../DeletionTicketModal";
 import { PhotoViewerModal } from "../PhotoViewerModal";
-import { PettyCashReportModal } from "../PettyCashReportModal";
 
 const QUICK_TOPUP = [250000, 500000, 750000, 1000000, 1500000, 2000000];
 const QUICK_EXPENSE = [15000, 25000, 50000, 75000, 100000, 200000];
@@ -53,7 +51,6 @@ export function PettyCashView() {
     activeRole,
     activeProfile,
     transactions,
-    profiles,
     selectedMonth,
     selectedYear,
     periodMode,
@@ -74,7 +71,6 @@ export function PettyCashView() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [voucherTx, setVoucherTx] = useState<Transaction | null>(null);
   const [ticketTarget, setTicketTarget] = useState<Transaction | null>(null);
-  const [showReportModal, setShowReportModal] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<{
     url: string;
     fallbackUrl?: string | null;
@@ -297,42 +293,31 @@ export function PettyCashView() {
         </div>
       </div>
 
-      {/* Action Buttons + Laporan Kas Kecil Button */}
-      <div className="space-y-2.5">
+      {/* Action Buttons & Export */}
+      <div className="flex flex-wrap items-center gap-2.5">
         {roleMeta?.canRecordTransaction && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <>
             <button
               onClick={() => openNewModal("EXPENSE")}
-              className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
+              className="flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
             >
               <ArrowUpRight className="w-4 h-4 shrink-0" />
               <span>Catat Pengeluaran</span>
             </button>
             <button
               onClick={() => openNewModal("TOPUP")}
-              className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#266E54] hover:bg-[#1e5843] text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
+              className="flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#266E54] hover:bg-[#1e5843] text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Top Up Kas Kecil</span>
             </button>
-          </div>
+          </>
         )}
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowReportModal(true)}
-            className="flex-1 min-w-[200px] py-2.5 px-4 rounded-xl border border-[#266E54]/60 dark:border-[#86D3B6]/50 bg-white dark:bg-[#0A0D10] hover:bg-[#EEF8F6] dark:hover:bg-slate-900 text-[#266E54] dark:text-[#86D3B6] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <FileBarChart2 className="w-4 h-4" />
-            <span>Rekapitulasi & Laporan Kas Kecil</span>
-          </button>
-          <ExportMenuButton
-            label="Ekspor Kas Kecil"
-            filenameBase={`Kas_Kecil_RT004_${periodSlug}`}
-            getSheet={() => buildPettyCashSheet(filtered)}
-          />
-        </div>
+        <ExportMenuButton
+          label="Ekspor Kas Kecil"
+          filenameBase={`Kas_Kecil_RT004_${periodSlug}`}
+          getSheet={() => buildPettyCashSheet(filtered)}
+        />
       </div>
 
       {/* Distribusi Beban Kas Kecil (Matching Android PettyCashScreen) */}
@@ -820,20 +805,6 @@ export function PettyCashView() {
         title={photoPreview?.title}
         description={photoPreview?.desc}
         onClose={() => setPhotoPreview(null)}
-      />
-
-      {/* Petty Cash Dedicated Report Modal */}
-      <PettyCashReportModal
-        isOpen={showReportModal}
-        periodLabel={periodLabel}
-        periodSlug={periodSlug}
-        startingBalance={startingBalance}
-        totalIn={totalIn}
-        totalOut={totalOut}
-        endingBalance={endingBalance}
-        transactions={periodPettyList}
-        profiles={profiles}
-        onClose={() => setShowReportModal(false)}
       />
 
       {/* Deletion Ticket Request Modal */}
