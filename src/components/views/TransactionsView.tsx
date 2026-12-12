@@ -33,8 +33,9 @@ import {
   getEffectiveRecordingMonth,
 } from "@/lib/format";
 import {
-  compressImageToDataUrl,
+  formatPhotoDisplayUrl,
   resolveTransactionPhoto,
+  uploadPhotoToFotoKas,
 } from "@/lib/photoUtils";
 import { buildOperationalTransactionsSheet } from "@/lib/reportUtils";
 import { ExportMenuButton } from "../ExportMenuButton";
@@ -97,6 +98,8 @@ export function TransactionsView() {
   const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(
     null
   );
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [proofPhotoDescription, setProofPhotoDescription] = useState<string>(
     PHOTO_DESCRIPTIONS[0]
   );
@@ -151,12 +154,12 @@ export function TransactionsView() {
     setCitizenId("");
     setNotes("");
     setProofPhotoDataUrl(null);
+    setPhotoUploadError(null);
     setProofPhotoDescription(PHOTO_DESCRIPTIONS[0]);
     setShowForm(true);
   };
 
   const openEditModal = (tx: Transaction) => {
-    const resolved = resolveTransactionPhoto(tx);
     setEditingTx(tx);
     setType(tx.type);
     setCategory(tx.category);
@@ -166,7 +169,10 @@ export function TransactionsView() {
     setPaymentMethod(tx.paymentMethod);
     setCitizenId(tx.citizenId ? String(tx.citizenId) : "");
     setNotes(tx.notes ?? "");
-    setProofPhotoDataUrl(resolved.displayUrl ?? tx.proofPhotoDataUrl ?? null);
+    setProofPhotoDataUrl(
+      tx.proofPhotoCloudUrl ?? tx.proofPhotoDataUrl ?? tx.proofPhotoUri ?? null
+    );
+    setPhotoUploadError(null);
     setProofPhotoDescription(
       tx.proofPhotoDescription || PHOTO_DESCRIPTIONS[0]
     );
@@ -176,13 +182,20 @@ export function TransactionsView() {
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhoto(true);
+    setPhotoUploadError(null);
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setProofPhotoDataUrl(compressed);
-    } catch {
-      const reader = new FileReader();
-      reader.onload = () => setProofPhotoDataUrl(String(reader.result));
-      reader.readAsDataURL(file);
+      const { storageRef } = await uploadPhotoToFotoKas(file, "kas");
+      setProofPhotoDataUrl(storageRef);
+    } catch (err) {
+      setPhotoUploadError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah foto ke bucket foto-kas."
+      );
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
     }
   };
 
@@ -758,24 +771,29 @@ export function TransactionsView() {
                 {proofPhotoDataUrl ? (
                   <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
                     <img
-                      src={proofPhotoDataUrl}
+                      src={formatPhotoDisplayUrl(proofPhotoDataUrl) ?? proofPhotoDataUrl}
                       alt="Preview Nota"
                       className="w-full max-h-40 object-contain rounded-lg bg-slate-50 dark:bg-slate-900"
                     />
                     <div className="flex justify-between items-center text-xs">
                       <label className="font-semibold text-[#134B70] dark:text-[#86D3B6] hover:underline cursor-pointer">
-                        Ganti Foto
+                        {uploadingPhoto ? "Mengunggah ke foto-kas..." : "Ganti Foto"}
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadingPhoto}
                           onChange={handlePhotoUpload}
                           className="hidden"
                         />
                       </label>
                       <button
                         type="button"
-                        onClick={() => setProofPhotoDataUrl(null)}
-                        className="font-semibold text-red-600 hover:underline cursor-pointer"
+                        disabled={uploadingPhoto}
+                        onClick={() => {
+                          setProofPhotoDataUrl(null);
+                          setPhotoUploadError(null);
+                        }}
+                        className="font-semibold text-red-600 hover:underline cursor-pointer disabled:opacity-50"
                       >
                         Hapus Foto
                       </button>
@@ -784,14 +802,24 @@ export function TransactionsView() {
                 ) : (
                   <label className="flex items-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer text-xs text-slate-500 hover:border-[#134B70]">
                     <ImageIcon className="w-4 h-4" />
-                    <span>Pilih gambar bukti nota / kamera...</span>
+                    <span>
+                      {uploadingPhoto
+                        ? "Mengunggah foto ke bucket foto-kas..."
+                        : "Pilih gambar bukti nota / kamera..."}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={uploadingPhoto}
                       onChange={handlePhotoUpload}
                       className="hidden"
                     />
                   </label>
+                )}
+                {photoUploadError && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {photoUploadError}
+                  </p>
                 )}
               </div>
 
@@ -817,9 +845,14 @@ export function TransactionsView() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white font-semibold text-sm cursor-pointer"
+                  disabled={uploadingPhoto}
+                  className="flex-1 py-3 rounded-xl bg-[#134B70] hover:bg-[#0e3a57] dark:bg-[#86D3B6] dark:text-[#003827] text-white font-semibold text-sm cursor-pointer disabled:opacity-60"
                 >
-                  {editingTx ? "Simpan Perubahan" : "Simpan Transaksi"}
+                  {uploadingPhoto
+                    ? "Mengunggah Foto..."
+                    : editingTx
+                    ? "Simpan Perubahan"
+                    : "Simpan Transaksi"}
                 </button>
               </div>
             </form>

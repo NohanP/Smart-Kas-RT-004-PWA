@@ -63,16 +63,18 @@ export function PhotoViewerModal({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {activeSrc && activeSrc.startsWith("data:image") && (
-              <a
-                href={activeSrc}
-                download={`Bukti_Nota_${(title || "RT004").replace(/\W+/g, "_")}.jpg`}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Unduh</span>
-              </a>
-            )}
+            {activeSrc &&
+              (activeSrc.startsWith("data:image") ||
+                activeSrc.startsWith("/api/foto-kas/view")) && (
+                <a
+                  href={activeSrc}
+                  download={`Bukti_Nota_${(title || "RT004").replace(/\W+/g, "_")}.jpg`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Unduh</span>
+                </a>
+              )}
             {externalUrl && (
               <a
                 href={externalUrl}

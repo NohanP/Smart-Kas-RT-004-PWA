@@ -35,8 +35,9 @@ import {
   computePeriodBalances,
 } from "@/lib/reportUtils";
 import {
-  compressImageToDataUrl,
+  formatPhotoDisplayUrl,
   resolveTransactionPhoto,
+  uploadPhotoToFotoKas,
 } from "@/lib/photoUtils";
 import { ExportMenuButton } from "../ExportMenuButton";
 import { ReceiptVoucherModal } from "../ReceiptVoucherModal";
@@ -89,6 +90,8 @@ export function PettyCashView() {
   const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(
     null
   );
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
 
   const periodLabel = formatPeriodLabel(
     selectedMonth,
@@ -163,10 +166,10 @@ export function PettyCashView() {
     setRecipient("");
     setNotes("");
     setProofPhotoDataUrl(null);
+    setPhotoUploadError(null);
   };
 
   const openEditModal = (tx: Transaction) => {
-    const resolved = resolveTransactionPhoto(tx);
     setEditingTx(tx);
     setModalMode(tx.type === "PEMASUKAN" ? "TOPUP" : "EXPENSE");
     setTitle(tx.title);
@@ -176,19 +179,29 @@ export function PettyCashView() {
     );
     setRecipient(tx.recipientPerson ?? "");
     setNotes(tx.notes ?? "");
-    setProofPhotoDataUrl(resolved.displayUrl ?? tx.proofPhotoDataUrl ?? null);
+    setProofPhotoDataUrl(
+      tx.proofPhotoCloudUrl ?? tx.proofPhotoDataUrl ?? tx.proofPhotoUri ?? null
+    );
+    setPhotoUploadError(null);
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhoto(true);
+    setPhotoUploadError(null);
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setProofPhotoDataUrl(compressed);
-    } catch {
-      const reader = new FileReader();
-      reader.onload = () => setProofPhotoDataUrl(String(reader.result));
-      reader.readAsDataURL(file);
+      const { storageRef } = await uploadPhotoToFotoKas(file, "bpkk");
+      setProofPhotoDataUrl(storageRef);
+    } catch (err) {
+      setPhotoUploadError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah foto ke bucket foto-kas."
+      );
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
     }
   };
 
@@ -718,24 +731,29 @@ export function PettyCashView() {
                 {proofPhotoDataUrl ? (
                   <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
                     <img
-                      src={proofPhotoDataUrl}
+                      src={formatPhotoDisplayUrl(proofPhotoDataUrl) ?? proofPhotoDataUrl}
                       alt="Nota BPKK"
                       className="w-full max-h-36 object-contain rounded-lg bg-slate-50 dark:bg-slate-900"
                     />
                     <div className="flex justify-between text-xs">
                       <label className="font-semibold text-[#266E54] hover:underline cursor-pointer">
-                        Ganti Foto
+                        {uploadingPhoto ? "Mengunggah ke foto-kas..." : "Ganti Foto"}
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadingPhoto}
                           onChange={handlePhotoUpload}
                           className="hidden"
                         />
                       </label>
                       <button
                         type="button"
-                        onClick={() => setProofPhotoDataUrl(null)}
-                        className="font-semibold text-red-600 hover:underline cursor-pointer"
+                        disabled={uploadingPhoto}
+                        onClick={() => {
+                          setProofPhotoDataUrl(null);
+                          setPhotoUploadError(null);
+                        }}
+                        className="font-semibold text-red-600 hover:underline cursor-pointer disabled:opacity-50"
                       >
                         Hapus Foto
                       </button>
@@ -744,14 +762,24 @@ export function PettyCashView() {
                 ) : (
                   <label className="flex items-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer text-xs text-slate-500">
                     <ImageIcon className="w-4 h-4" />
-                    <span>Pilih foto struk / kuitansi...</span>
+                    <span>
+                      {uploadingPhoto
+                        ? "Mengunggah foto ke bucket foto-kas..."
+                        : "Pilih foto struk / kuitansi..."}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={uploadingPhoto}
                       onChange={handlePhotoUpload}
                       className="hidden"
                     />
                   </label>
+                )}
+                {photoUploadError && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {photoUploadError}
+                  </p>
                 )}
               </div>
 
@@ -780,9 +808,14 @@ export function PettyCashView() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-[#266E54] hover:bg-[#1e5843] text-white font-semibold text-sm cursor-pointer"
+                  disabled={uploadingPhoto}
+                  className="flex-1 py-3 rounded-xl bg-[#266E54] hover:bg-[#1e5843] text-white font-semibold text-sm cursor-pointer disabled:opacity-60"
                 >
-                  {editingTx ? "Simpan Perubahan" : "Simpan Mutasi BPKK"}
+                  {uploadingPhoto
+                    ? "Mengunggah Foto..."
+                    : editingTx
+                    ? "Simpan Perubahan"
+                    : "Simpan Mutasi BPKK"}
                 </button>
               </div>
             </form>
